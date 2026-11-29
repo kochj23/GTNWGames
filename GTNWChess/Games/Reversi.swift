@@ -115,3 +115,13 @@ public struct Reversi: HeuristicGame {
         return pos + 2.0 * mobility + discEdge
     }
 }
+
+extension Reversi {
+    public var name: String { "Reversi" }
+    public func shape(of c: Cell) -> MoveShape { MoveShape(path: [c], text: Board8.square(c)) }
+}
+
+/// a1..h8 for the 8x8 games, row 0 drawn at the top (rank 8), matching the chess board's orientation.
+enum Board8 {
+    static func square(_ c: Cell) -> String { "\(Character(UnicodeScalar(UInt8(97 + c.col))))\(8 - c.row)" }
+}

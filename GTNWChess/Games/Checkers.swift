@@ -138,3 +138,11 @@ public struct Checkers: HeuristicGame {
         return score
     }
 }
+
+extension Checkers {
+    public var name: String { "Checkers" }
+    public func shape(of m: CheckersMove) -> MoveShape {
+        MoveShape(path: m.path, text: m.path.map(Board8.square).joined(separator: m.isJump ? "x" : "-"), isCapture: m.isJump)
+    }
+    public func marker(_ c: Cell) -> String? { pieceInfo(c)?.king == true ? "K" : nil }
+}

@@ -101,3 +101,12 @@ public struct ConnectFour: HeuristicGame {
         return score
     }
 }
+
+extension ConnectFour {
+    public var name: String { "Connect Four" }
+    /// Clicking anywhere in the column drops the disc; the path is the cell it lands in.
+    public func shape(of col: Int) -> MoveShape {
+        let land = dropRow(col).map { Cell(col, $0) } ?? Cell(col, 0)
+        return MoveShape(path: [land], hot: (0..<Self.rows).map { Cell(col, $0) }, text: "column \(col + 1)")
+    }
+}

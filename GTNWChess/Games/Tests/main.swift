@@ -84,4 +84,110 @@ while !rg.isOver && pl < 300 {
 }
 check(pl > 0 && (!rg.isOver || rg.winner != nil), "checkers: fuzz ran \(pl) plies, decided if ended")
 
-print("all four games pass")
+
+print("Chinese checkers:")
+let cc = ChineseCheckers(players: 2)
+check(cc.layout.cells.count == 121, "cc: 121 holes")
+check(Set(cc.layout.cells).count == 121, "cc: holes are distinct")
+for a in 0..<6 { check(ChineseCheckers.holes(ofArm: a).count == 10, "cc: arm \(a) has 10 holes") }
+check(cc.pieces(of: 0) == 10 && cc.pieces(of: 1) == 10, "cc 2p: 10 marbles each")
+let home0 = ChineseCheckers.holes(ofArm: 0)
+check(home0.allSatisfy { cc.point($0).y > 12 }, "cc: seat 0 starts at the bottom of the screen")
+check(cc.target(of: 0) == 3 && cc.target(of: 1) == 0, "cc 2p: targets are the opposite points")
+for n in [3, 4, 6] {
+    let g = ChineseCheckers(players: n)
+    check((0..<n).allSatisfy { g.pieces(of: $0) == 10 }, "cc \(n)p: 10 marbles per seat")
+    check(Set((0..<n).map { g.target(of: $0) }).count == n, "cc \(n)p: every seat has its own target")
+}
+check(cc.legalMoves().allSatisfy { m in m.path.count >= 2 && cc.occupant(m.path[0]) == 0 && cc.occupant(m.path.last!) == nil },
+      "cc: opening moves start on own marble and end on an empty hole")
+
+// hops: centre marble (8,8) with a marble to its +x side -> hop lands two holes over; a second marble -> chain
+let c0 = Cell(8, 8), right1 = Cell(9, 8), right2 = Cell(10, 8), right3 = Cell(11, 8), right4 = Cell(12, 8)
+var hop = ChineseCheckers(players: 2, setup: [c0: 0, right1: 1, right3: 1, Cell(0, 0): 1])
+let hm = hop.legalMoves()
+check(hm.contains { $0.isHop && $0.path == [c0, right2] }, "cc: single hop over an adjacent marble")
+check(hm.contains { $0.isHop && $0.path == [c0, right2, right4] }, "cc: chained double hop is one move")
+check(!hm.contains { $0.path.last == c0 }, "cc: a hop never lands back on its start")
+check(Set(hm.map { $0.path.last! }).count == hm.count, "cc: one move per destination")
+
+// win: seat 0 fills its target (top point, z <= -5) except base hole (9,3) = cube (1,4,-5); 10th marble at (9,4) = cube (1,3,-4) next to it
+let tgt0 = ChineseCheckers.holes(ofArm: 3)
+let gap = Cell(9, 3), last = Cell(9, 4)
+check(tgt0.contains(gap) && !tgt0.contains(last), "cc: test geometry — (9,3) is in the top point, (9,4) just outside")
+var setup: [Cell: Int] = [last: 0, Cell(8, 12): 1]
+for c in tgt0 where c != gap { setup[c] = 0 }
+var nearly = ChineseCheckers(players: 2, setup: setup, current: 0)
+check(nearly.legalMoves().contains { $0.path == [last, gap] }, "cc: the finishing step exists")
+nearly.apply(ChineseCheckersMove(path: [last, gap], isHop: false))
+check(nearly.isOver && nearly.winner == 0, "cc: filling the target point wins")
+
+// anti-spoiling: target full of 9 opponent marbles + 1 own -> win
+var spoil: [Cell: Int] = [last: 0]
+for c in tgt0 where c != gap { spoil[c] = 1 }       // opponent squats in 9 of seat 0's 10 target holes
+var sp = ChineseCheckers(players: 2, setup: spoil, current: 0)
+sp.apply(ChineseCheckersMove(path: [last, gap], isHop: false))
+check(sp.isOver && sp.winner == 0, "cc: anti-spoiling — full target with one own marble wins")
+
+// paranoid AI takes the winning move
+var rng2 = SystemRandomNumberGenerator()
+let ccAI = ParanoidAI<ChineseCheckers>(maxDepth: 2)
+var nearly2 = ChineseCheckers(players: 2, setup: setup, current: 0)
+let wi = ccAI.bestIndex(nearly2, using: &rng2)!
+nearly2.apply(nearly2.legalMoves()[wi])
+check(nearly2.winner == 0, "cc AI takes the win")
+
+// random self-play terminates / stays consistent for every table size
+for n in [2, 3, 4, 6] {
+    var g = ChineseCheckers(players: n); var k = 0
+    while !g.isOver && k < 400 { let ms = g.legalMoves(); g.apply(ms[rnd(ms.count)]); k += 1 }
+    check((0..<n).allSatisfy { g.pieces(of: $0) == 10 }, "cc \(n)p: marbles conserved over \(k) random plies")
+}
+
+// AI (depth 1, greedy race) beats random in 2-player and finishes well inside the turn cap
+var race = ChineseCheckers(players: 2); var rp = 0
+let greedy = ParanoidAI<ChineseCheckers>(maxDepth: 1)
+while !race.isOver && rp < 1200 {
+    let ms = race.legalMoves()
+    if race.current == 0 { race.apply(ms[greedy.bestIndex(race, using: &rng2)!]) } else { race.apply(ms[rnd(ms.count)]) }
+    rp += 1
+}
+check(race.isOver && race.winner == 0, "cc: greedy AI beats a random player (\(rp) plies)")
+
+print("Paranoid AI on two-player games:")
+let p4 = ParanoidAI<ConnectFour>(maxDepth: 6)
+check(p4.bestMove(w) == 3, "paranoid c4 takes the win")
+check(p4.bestMove(b) == 3, "paranoid c4 blocks the win")
+
+print("AnyBoardGame:")
+for kind in BoardGameKind.allCases {
+    for n in kind.playerOptions {
+        var g = kind.make(players: n)
+        check(!g.play(index: -1) && !g.play(index: 10_000) && g.history.isEmpty, "\(kind.title) \(n)p: bad index rejected")
+        var plies = 0
+        while !g.isOver && plies < 40 { check(g.play(index: rnd(g.shapes().count)), "\(kind.title): random index plays"); plies += 1 }
+        let again = AnyBoardGame.replay(kind, players: n, g.history)
+        check(again != nil && again!.layout.cells.allSatisfy { again!.occupant($0) == g.occupant($0) } && again!.current == g.current,
+              "\(kind.title) \(n)p: replay of \(plies) indices reproduces the position")
+        check(g.shapes().allSatisfy { !$0.text.isEmpty && !$0.path.isEmpty }, "\(kind.title): every move has a shape")
+    }
+}
+
+print("AI timing (after 6/24 random plies, worst of 3):")
+for kind in BoardGameKind.allCases {
+    for n in kind == .chineseCheckers ? [2, 6] : [2] {
+        for level in 0...3 {
+            var worst = 0.0
+            var g = kind.make(players: n)
+            for _ in 0..<(kind == .connectFour ? 6 : 24) { _ = g.play(index: rnd(g.shapes().count)) }
+            for _ in 0..<3 {
+                let t = Date(); let i = g.aiIndex(level: level); worst = max(worst, Date().timeIntervalSince(t))
+                check(i != nil, "ai answers")
+            }
+            print(String(format: "  %@ %dp L%d: %.2fs", kind.title, n, level, worst))
+            check(worst < 4.0, "\(kind.title) L\(level) answers in < 4 s")
+        }
+    }
+}
+
+print("all games pass")
