@@ -78,6 +78,7 @@ struct GTNWChessApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var controller: GameController
     @StateObject private var ai: NovaAI
+    @StateObject private var arcade: ArcadeController
     // Remappable gameplay shortcuts (Settings › Keys); reading them here rebuilds the menus when one changes.
     @AppStorage(GameKey.hint.prefKey) private var hintKey = GameKey.hint.defaultCombo.stored
     @AppStorage(GameKey.undo.prefKey) private var undoKey = GameKey.undo.defaultCombo.stored
@@ -94,6 +95,12 @@ struct GTNWChessApp: App {
         let c = GameController()
         _controller = StateObject(wrappedValue: c)
         _ai = StateObject(wrappedValue: AppAI.shared)
+        let arcade = ArcadeController(outbox: c.outbox, ai: AppAI.shared, playerName: Prefs.playerDisplayName)
+        if let k = RuntimeEnv.argument(after: "--board-game").flatMap(BoardGameKind.init(rawValue:)) {
+            let n = RuntimeEnv.argument(after: "--players").flatMap(Int.init) ?? 2
+            arcade.newGame(k, players: n, seats: ArcadeController.defaultSeats(players: n))
+        }
+        _arcade = StateObject(wrappedValue: arcade)
         AppLaunch.controller = c
         SoundPlayer.shared.enabled = UserDefaults.standard.bool(forKey: Prefs.sound)
         SoundPlayer.shared.volume = Float(UserDefaults.standard.double(forKey: Prefs.volume))
@@ -146,7 +153,13 @@ struct GTNWChessApp: App {
                 Divider()
                 Button("Sign In to Nova Games…") { post("signin") }
             }
+            CommandMenu("Games") { BoardGamesMenuButton() }
         }
+        Window(ArcadeTheme.windowTitle, id: "boardgames") {
+            ArcadeView(c: arcade)
+                .frame(minWidth: 1100, minHeight: 680)
+        }
+        .defaultSize(width: 1360, height: 820)
         Settings {
             SettingsView(controller: controller, ai: ai)
         }
@@ -208,3 +221,11 @@ enum CLI {
 }
 
 private final class SelftestBox: @unchecked Sendable { var move: String? }
+
+/// Games ▸ Board Games… (checkers, Reversi, Connect Four, Chinese checkers) in their own window.
+struct BoardGamesMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Board Games…") { openWindow(id: "boardgames") }.keyboardShortcut("b", modifiers: [.command, .shift])
+    }
+}

@@ -261,6 +261,23 @@ with no Nova at all. Requests that need Nova then fail with "Nova is turned off"
 it. With AI off altogether, the coach, banter and recaps use the built-in script, and every Watch side plays as Nova's
 engine.
 
+## Board Games (WOPR)
+
+**Games ▸ Board Games…** (⇧⌘B) opens a second window, skinned like GTNW's command centre, with four more games:
+
+| Game | Players | Notes |
+|---|---|---|
+| Checkers | 2 | American rules: captures are mandatory, multi-jumps chain, the far row crowns a king |
+| Reversi | 2 | Outflank to flip; passes are automatic; most discs wins |
+| Connect Four | 2 | Click anywhere in a column to drop |
+| Chinese Checkers | 2, 3, 4 or 6 | Step or chain hops; fill the opposite point (one of yours inside counts, so squatters can't block you) |
+
+Pick each force's commander (Human, or AI at Easy / Medium / Hard / Nova), click a piece then its destination (or
+use the Moves list), and Nova adds a dry one-liner on big moves and at the end; **Ask Nova** gets a read of the
+position. The DEFCON chip tracks how your side is doing. Two-player games can be played Mac to Mac with **Host** /
+**Join** and the 6-digit pairing code, the same encrypted link chess uses. Games are recorded to play history like
+chess games. Launch straight into one with `--board-game chineseCheckers --players 6` (then ⇧⌘B).
+
 ## LAN play
 
 One Mac hosts the game (File › Host LAN Game…) and shows a 6-digit pairing code. The other Mac finds it over Bonjour

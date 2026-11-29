@@ -937,6 +937,9 @@ final class GameController: ObservableObject {
             lanNote = "The other player left."
         case .ping, .pong:
             break
+        case .bgHello, .bgWelcome, .bgMove:
+            // A Board Games peer found this chess host over Bonjour: say why instead of hanging.
+            lan.send(.reject(reason: "This Mac is hosting a chess game, not a board game", ply: game.ply))
         }
     }
 }

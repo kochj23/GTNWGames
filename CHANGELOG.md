@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — Board Games (WOPR)
+
+- **Games ▸ Board Games… (⇧⌘B)** opens a second window with **Checkers** (American, mandatory capture, multi-jumps,
+  crowning), **Reversi**, **Connect Four** and **Chinese Checkers** (121-hole star, 2/3/4/6 players, chained hops,
+  anti-spoiling win rule). Chess is unchanged.
+- One game core (`Games/BoardGame.swift`): every game describes its moves as `MoveShape`s and is driven by move
+  *index*, so the window, the AI, LAN play and replay share one path. `ParanoidAI` (alpha-beta, any player count)
+  plays every seat at Easy / Medium / Hard / Nova; depths are sized so the slowest answer is about half a second.
+- Each seat is Human or AI; undo goes back to your last turn; the move list is the keyboard and VoiceOver way to play.
+- **Nova commentates** in GTNW's voice (one dry sentence, grounded in move/capture facts) and on request (Ask Nova).
+- **Play history:** sessions go to the same outbox and `play.sessions` table as chess; events are `bg_*` with the
+  variant in each event and in the summary.
+- **LAN:** two-player games over the existing TLS-PSK link with a pairing code (`bgHello` / `bgWelcome` / `bgMove`).
+  A chess host answers a board-game peer with a clear reject instead of hanging.
+- **GTNW theme** (`Arcade/ArcadeTheme.swift`, values from the GTNW game): WOPR terminal greens and ambers, neon-cyan
+  vector grid, BLUE FORCE vs RED FORCE (plus AMBER/GREEN/VIOLET/PINK), a live DEFCON chip, scanlines, monospaced
+  uppercase, "A STRANGE GAME. THE ONLY WINNING MOVE IS NOT TO PLAY." on a draw.
+- Tests: `BoardGamesTests.swift` (15 XCTest cases) plus the standalone engine harness
+  (`swiftc -O GTNWChess/Games/*.swift GTNWChess/Games/Tests/main.swift`, 538 checks incl. AI timing).
+
 ## 1.2.0 (2026-11-19)
 
 - **CI:** GitHub Actions builds and tests on `macos-15` for every push and pull request to `main`, with Stockfish

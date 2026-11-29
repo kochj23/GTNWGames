@@ -23,6 +23,11 @@ enum LANMessage: Codable, Equatable, Sendable {
     case ping
     case pong
     case bye
+    // Board Games window (checkers / Reversi / Connect Four / Chinese checkers). A move is its INDEX in the
+    // position's legalMoves(), which is deterministic, so both sides validate it with one range check.
+    case bgHello(proto: Int, name: String, kind: String)
+    case bgWelcome(kind: String, players: Int, hostSeat: Int, hostName: String, moves: [Int])
+    case bgMove(ply: Int, index: Int)
 }
 
 /// The full game state the host sends on join / rejoin / resync. The guest replays and validates it.
