@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Board Games (WOPR)
+## 1.3.0 (2026-11-29) — Board Games (WOPR)
 
 - **Games ▸ Board Games… (⇧⌘B)** opens a second window with **Checkers** (American, mandatory capture, multi-jumps,
   crowning), **Reversi**, **Connect Four** and **Chinese Checkers** (121-hole star, 2/3/4/6 players, chained hops,
