@@ -30,7 +30,6 @@ targets:
         excludes:
           - "Resources/Stockfish/**"
           - "Info.plist"
-          - "Games/Tests/**"
       - path: GTNWChess/Resources/Stockfish
         type: folder
         buildPhase: resources

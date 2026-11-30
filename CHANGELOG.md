@@ -18,7 +18,7 @@
   vector grid, BLUE FORCE vs RED FORCE (plus AMBER/GREEN/VIOLET/PINK), a live DEFCON chip, scanlines, monospaced
   uppercase, "A STRANGE GAME. THE ONLY WINNING MOVE IS NOT TO PLAY." on a draw.
 - Tests: `BoardGamesTests.swift` (15 XCTest cases) plus the standalone engine harness
-  (`swiftc -O GTNWChess/Games/*.swift GTNWChess/Games/Tests/main.swift`, 538 checks incl. AI timing).
+  (`swiftc -O GTNWChess/Games/*.swift tools/games-harness/main.swift`, 538 checks incl. AI timing).
 
 ## 1.2.0 (2026-11-19)
 

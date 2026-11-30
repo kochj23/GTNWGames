@@ -239,7 +239,7 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         }
     }
 
-    /// Search depth + blunder rate per difficulty (0 Easy ... 3 Nova). Sized from the swiftc benchmark in Games/Tests.
+    /// Search depth + blunder rate per difficulty (0 Easy ... 3 Nova). Sized from the swiftc benchmark in tools/games-harness.
     public func ai(level: Int, players: Int) -> (depth: Int, blunder: Double) {
         let l = Swift.min(3, Swift.max(0, level))
         let blunder = [0.4, 0.12, 0.0, 0.0][l]
