@@ -195,4 +195,6 @@ public struct ChineseCheckers: HeuristicGame {
         let text = m.isHop ? "hop \(name(m.path.first!)) → \(name(m.path.last!)) (\(m.path.count - 1)×)" : "step \(name(m.path[0])) → \(name(m.path[1]))"
         return MoveShape(path: m.path, text: text)
     }
+    public func cellStyle(_ cell: Cell) -> CellStyle { .hole }
+    public var pieceStyle: PieceStyle { .sphere }
 }

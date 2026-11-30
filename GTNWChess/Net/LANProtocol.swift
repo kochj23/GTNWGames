@@ -26,7 +26,7 @@ enum LANMessage: Codable, Equatable, Sendable {
     // Board Games window (checkers / Reversi / Connect Four / Chinese checkers). A move is its INDEX in the
     // position's legalMoves(), which is deterministic, so both sides validate it with one range check.
     case bgHello(proto: Int, name: String, kind: String)
-    case bgWelcome(kind: String, players: Int, hostSeat: Int, hostName: String, moves: [Int])
+    case bgWelcome(kind: String, players: Int, hostSeat: Int, hostName: String, moves: [Int], seed: UInt64? = nil)  // seed: dice/setup
     case bgMove(ply: Int, index: Int)
 }
 

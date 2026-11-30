@@ -109,4 +109,5 @@ extension ConnectFour {
         let land = dropRow(col).map { Cell(col, $0) } ?? Cell(col, 0)
         return MoveShape(path: [land], hot: (0..<Self.rows).map { Cell(col, $0) }, text: "column \(col + 1)")
     }
+    public func cellStyle(_ cell: Cell) -> CellStyle { .hole }
 }

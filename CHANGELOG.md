@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4.0 (2026-11-30) — Nine more games, WOPR over Slack, ratings, the GTNW link
+
+- **Nine more board games** in the Board Games window (13 in all):
+  - **Gomoku** (15×15, five or more in a row)
+  - **Hex** (11×11, coloured goal edges)
+  - **Dots & Boxes** (5×5; Nova double-deals and plays long-chain parity)
+  - **Nine Men's Morris** (mills, removal turns, flying)
+  - **Mancala** (Kalah)
+  - **Backgammon** (dice, bar, bearing off, must-use rules; no cube)
+  - **Go 9×9** (area scoring, 7.5 komi, ko; Monte Carlo tree search AI)
+  - **Battleship** (hidden fleets, a hunt/target and probability AI that never peeks)
+  - **Global Conquest**, an original 2–4 player GTNW-flavoured territory wargame (20 sectors, 5 theatres, dice battles, theatre bonuses)
+- Every game has AI at Easy / Medium / Hard / Nova. Dice, shot and deal randomness comes from a recorded seed, so undo, LAN and replay reproduce every roll.
+- **Core:**
+  - games describe their own board (tiles, holes, points and lines, hexes, edges and boxes, pits, points of a backgammon board, map nodes)
+  - pieces can be stacked
+  - captions, scores and status notes ("ROLL 6·3", "REMOVE AN ENEMY MAN")
+  - hidden information per viewer
+  - non-board actions (PASS, END ATTACKS) show as buttons
+- **AI fix (all games):** on Hard and Nova, a root move the alpha-beta window had cut short could tie with the real best move and win the random tie-break. Only exactly-scored moves can tie now.
+- **AI timing:** Reversi depths are now 1/3/4/5. Depth 6 had a 5–10 s tail in busy midgames.
+- **`--wopr`:** one headless turn (JSON in/out, plus an optional 2D PNG of the board, chess included). Nova's gateway uses it so you can play Nova over Slack or Signal: `wopr play checkers hard`, `wopr c3-d4`, `wopr #3`.
+- Play history keeps each game's seed, move history and scores, and Nova's game reviews describe board games as board games, not chess.
+- Tests: 198 XCTests. The standalone harness (`swiftc -O GTNWChess/Games/*.swift tools/games-harness/*.swift`) runs 49,635 checks.
+
 ## 1.3.0 (2026-11-29) — Board Games (WOPR)
 
 - **Games ▸ Board Games… (⇧⌘B)** opens a second window with **Checkers** (American, mandatory capture, multi-jumps,

@@ -81,7 +81,7 @@ final class ArcadeController: ObservableObject {
     /// The seat the DEFCON chip and win/loss speak for: the first local human (else seat 0).
     var perspective: Int { seats.firstIndex(of: .human) ?? 0 }
     var defcon: Int {
-        let scale: Double = [.checkers: 4, .reversi: 40, .connectFour: 60, .chineseCheckers: 30][kind] ?? 10
+        let scale = kind.defconScale
         let won = game.winner.map { $0 == perspective }
         // Me vs the strongest rival, halved: 0 when level for every game and table size (2-player evals are zero-sum).
         let others = (0..<players).filter { $0 != perspective }.map { game.evaluate(for: $0) }
@@ -93,6 +93,12 @@ final class ArcadeController: ObservableObject {
     var currentSeatControl: SeatControl { seats[game.current] }
     var canHumanMove: Bool { !game.isOver && !thinking && currentSeatControl == .human }
     var canUndo: Bool { !isLAN && !game.history.isEmpty && seats.contains(.human) && !thinking }
+    /// Whose eyes the board is drawn through (hidden information): the only local human, else everything.
+    var viewer: Int? { seats.filter { $0 == .human }.count == 1 ? perspective : nil }
+    /// Non-board actions the human can take now (PASS, END ATTACKS…), as indices into `shapes`.
+    var actions: [(index: Int, text: String)] {
+        canHumanMove ? shapes.enumerated().filter { $0.element.path.isEmpty }.map { ($0.offset, $0.element.text) } : []
+    }
 
     /// Cells the side to move can pick up (multi-cell moves) — the UI glows them.
     var movableCells: Set<Cell> { canHumanMove ? Set(shapes.filter { $0.path.count >= 2 }.map { $0.path[0] }) : [] }
@@ -109,6 +115,7 @@ final class ArcadeController: ObservableObject {
             return "\(seatNames[w]) WINS. \(ArcadeTheme.again)"
         }
         let who = seatNames[game.current]
+        if let note = game.statusNote { return "\(who) · \(note.uppercased())" + (currentSeatControl == .human ? "" : " · \(currentSeatControl == .remote ? "LAN" : ArcadeTheme.thinking)") }
         switch currentSeatControl {
         case .human: return players == 2 && seats.filter({ $0 == .human }).count == 1 ? "YOUR MOVE, \(who)." : "\(who) TO MOVE."
         case .ai: return "\(who): \(ArcadeTheme.thinking)"
@@ -123,10 +130,11 @@ final class ArcadeController: ObservableObject {
         start(kind, players: players, seats: newSeats)
     }
 
-    private func start(_ kind: BoardGameKind, players: Int, seats newSeats: [SeatControl], moves: [Int] = []) {
+    private func start(_ kind: BoardGameKind, players: Int, seats newSeats: [SeatControl], moves: [Int] = [],
+                       seed: UInt64 = .random(in: 1 ... .max)) {
         generation += 1
         self.kind = kind
-        game = AnyBoardGame.replay(kind, players: players, moves) ?? kind.make(players: players)
+        game = AnyBoardGame.replay(kind, players: players, seed: seed, moves) ?? kind.make(players: players, seed: seed)
         let n = game.playerCount
         seats = (0..<n).map { $0 < newSeats.count ? newSeats[$0] : .ai(level: 1) }
         selected = nil
@@ -166,11 +174,11 @@ final class ArcadeController: ObservableObject {
         // Take back to the last time a human was to move, undoing at least one human move.
         repeat {
             h.removeLast()
-            guard let g = AnyBoardGame.replay(kind, players: players, h) else { return }
+            guard let g = AnyBoardGame.replay(kind, players: players, seed: game.seed, h) else { return }
             if seats[g.current] == .human { break }
         } while !h.isEmpty
         generation += 1
-        game = AnyBoardGame.replay(kind, players: players, h) ?? game
+        game = AnyBoardGame.replay(kind, players: players, seed: game.seed, h) ?? game
         selected = nil
         lastMove = nil
         thinking = false
@@ -228,6 +236,7 @@ final class ArcadeController: ObservableObject {
 
     private func isNotable(_ s: MoveShape) -> Bool {
         (s.isCapture && s.path.count >= 3) || (kind == .chineseCheckers && s.path.count >= 4) || game.history.count == 1
+            || (s.isCapture && kind.capturesAreRoutine && Int.random(in: 0..<3) == 0)
     }
 
     // MARK: - Nova
@@ -240,11 +249,12 @@ final class ArcadeController: ObservableObject {
         """
 
     func facts() -> String {
-        let seatsLine = (0..<players).map { "\(seatNames[$0]) (\(seats[$0].label)): \(game.pieces(of: $0)) pieces" }
+        let seatsLine = (0..<players).map { "\(seatNames[$0]) (\(seats[$0].label)): \(kind.scoreNoun) \(game.score(of: $0))" }
             .joined(separator: "; ")
         let lead = (0..<players).max { game.evaluate(for: $0) < game.evaluate(for: $1) }.map { seatNames[$0] } ?? "nobody"
         var f = "Game: \(kind.title). Rules: \(kind.blurb) Move \(game.history.count). \(seatsLine). Engine says \(lead) is ahead."
         if let m = lastMove { f += " Last move: \(m.text), \(m.isCapture ? "a capture" : "not a capture")." }
+        if let note = game.statusNote { f += " State: \(note)." }
         if game.isOver { f += " Game over: \(statusLine)" } else {
             let caps = shapes.filter(\.isCapture).count
             f += " \(seatNames[game.current]) to move with \(shapes.count) legal moves, \(caps) of them captures."
@@ -261,7 +271,9 @@ final class ArcadeController: ObservableObject {
             throw NovaAIValidationError("error or apology text")
         }
         let lower = text.lowercased()
-        let anchors = names.map { $0.lowercased() } + [game.lowercased(), "move", "board", "piece", "disc", "marble", "king", "jump", "hop"]
+        let anchors = names.map { $0.lowercased() } + [game.lowercased(), "move", "board", "piece", "disc", "marble", "king", "jump", "hop", "stone", "ship", "fleet",
+                                                         "army", "armies", "territor", "seed", "store", "checker", "dice", "roll", "line",
+                                                         "box", "mill", "man", "men", "capture", "group", "pass", "theatre", "theater"]
         guard anchors.contains(where: lower.contains) else { throw NovaAIValidationError("doesn't talk about the game") }
         return text
     }
@@ -304,7 +316,7 @@ final class ArcadeController: ObservableObject {
         sessionID = UUID(); startedAt = Date(); seq = 0
         guard let outbox else { return }
         outbox.enqueue(.start(id: sessionID, startedAt: startedAt, player: seats.contains(.human) ? nil : "AI vs AI"))
-        record("start", ["variant": kind.rawValue, "players": players, "seats": seats.map(\.label)])
+        record("start", ["variant": kind.rawValue, "players": players, "seats": seats.map(\.label), "seed": String(game.seed)])
     }
 
     private func record(_ k: String, _ detail: [String: Any]) {
@@ -321,7 +333,9 @@ final class ArcadeController: ObservableObject {
         guard let outbox else { return }
         let summary: [String: Any] = ["variant": kind.rawValue, "title": kind.title, "players": players,
                                       "seats": (0..<players).map { ["name": seatNames[$0], "control": seats[$0].label] },
-                                      "winner": game.winner.map { seatNames[$0] } ?? NSNull(), "moves": game.history.count]
+                                      "winner": game.winner.map { seatNames[$0] } ?? NSNull(), "moves": game.history.count,
+                                      "scores": (0..<players).map { game.score(of: $0) }, "seed": String(game.seed),
+                                      "history": game.history]
         outbox.enqueue(.end(id: sessionID, startedAt: startedAt,
                             end: PlaySessionEnd(outcome: outcome, score: nil, actions: game.history.count, summary: PlayReport.json(summary),
                                                 endedAt: Date(), player: seats.contains(.human) ? nil : "AI vs AI")))
@@ -367,17 +381,17 @@ final class ArcadeController: ObservableObject {
         case .bgHello(let proto, let name, _):
             guard lan.role == .host else { return }
             guard proto == LANCodec.protocolVersion else { lan.send(.reject(reason: "protocol", ply: 0)); return }
-            lan.send(.bgWelcome(kind: kind.rawValue, players: 2, hostSeat: hostSeat, hostName: playerName, moves: game.history))
+            lan.send(.bgWelcome(kind: kind.rawValue, players: 2, hostSeat: hostSeat, hostName: playerName, moves: game.history, seed: game.seed))
             lanStatus = "Playing \(name) over LAN"
             say(.system, "\(name) joined.")
             scheduleAI()
-        case .bgWelcome(let k, let n, let hs, let hostName, let moves):
-            guard lan.role == .guest, let kind = BoardGameKind(rawValue: k), AnyBoardGame.replay(kind, players: n, moves) != nil else {
+        case .bgWelcome(let k, let n, let hs, let hostName, let moves, let seed):
+            guard lan.role == .guest, let kind = BoardGameKind(rawValue: k), AnyBoardGame.replay(kind, players: n, seed: seed ?? 0, moves) != nil else {
                 lan.send(.reject(reason: "bad welcome", ply: 0)); return
             }
             var s: [SeatControl] = [.human, .human]
             s[hs] = .remote
-            start(kind, players: n, seats: s, moves: moves)
+            start(kind, players: n, seats: s, moves: moves, seed: seed ?? 0)
             lanStatus = "Playing \(hostName) over LAN"
             say(.system, "Joined \(hostName)'s \(kind.title). You are \(seatNames[1 - hs]).")
         case .bgMove(let ply, let index):

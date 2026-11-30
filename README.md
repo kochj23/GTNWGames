@@ -1,7 +1,7 @@
 # GTNW Chess
 
 [![Build & Test](https://github.com/kochj23/GTNWChess/actions/workflows/build.yml/badge.svg)](https://github.com/kochj23/GTNWChess/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-1.3.0-blue)
+![Version](https://img.shields.io/badge/version-1.4.0-blue)
 ![Platform](https://img.shields.io/badge/macOS-14%2B-lightgrey)
 ![Arch](https://img.shields.io/badge/arch-arm64-lightgrey)
 ![Swift](https://img.shields.io/badge/Swift-5.9%20mode-orange)
@@ -263,7 +263,7 @@ engine.
 
 ## Board Games (WOPR)
 
-**Games ▸ Board Games…** (⇧⌘B) opens a second window, skinned like GTNW's command centre, with four more games:
+**Games ▸ Board Games…** (⇧⌘B) opens a second window, skinned like GTNW's command centre, with 13 more games:
 
 | Game | Players | Notes |
 |---|---|---|
@@ -271,12 +271,43 @@ engine.
 | Reversi | 2 | Outflank to flip; passes are automatic; most discs wins |
 | Connect Four | 2 | Click anywhere in a column to drop |
 | Chinese Checkers | 2, 3, 4 or 6 | Step or chain hops; fill the opposite point (one of yours inside counts, so squatters can't block you) |
+| Gomoku | 2 | 15×15, five or more in a row |
+| Hex | 2 | BLUE joins top–bottom, RED joins left–right; never a draw |
+| Dots & Boxes | 2 | Close a box to claim it and move again |
+| Nine Men's Morris | 2 | Place, slide, fly at three; a mill removes an enemy man |
+| Mancala | 2 | Kalah: sow, land in your store to go again, capture from an empty pit |
+| Backgammon | 2 | Dice rolled for you each turn; no doubling cube |
+| Go 9×9 | 2 | Area scoring, 7.5 komi; PASS is a button |
+| Battleship | 2 | Your fleet on the left, theirs hidden on the right |
+| Global Conquest | 2, 3 or 4 | Reinforce, attack with dice, fortify; hold a whole theatre for bonus armies |
 
-Pick each force's commander (Human, or AI at Easy / Medium / Hard / Nova), click a piece then its destination (or
-use the Moves list), and Nova adds a dry one-liner on big moves and at the end; **Ask Nova** gets a read of the
-position. The DEFCON chip tracks how your side is doing. Two-player games can be played Mac to Mac with **Host** /
-**Join** and the 6-digit pairing code, the same encrypted link chess uses. Games are recorded to play history like
-chess games. Launch straight into one with `--board-game chineseCheckers --players 6` (then ⇧⌘B).
+To play:
+- **Seats:** set each force's commander to Human, or AI at Easy / Medium / Hard / Nova.
+- **Moving:** click a piece then its destination (or a single cell for placement games), or pick from the Moves list. That list is also the keyboard and VoiceOver path.
+- **Nova:** she adds a dry one-liner on big moves and at the end. **Ask Nova** gets her read of the position.
+- **DEFCON chip:** tracks how your side is doing.
+- **LAN:** two-player games can be played Mac to Mac with **Host** / **Join** and the 6-digit pairing code, over the same encrypted link chess uses.
+- **Recording:** games are saved to play history like chess games, with the seed and the move list, so every game can be replayed.
+- **Launching into a game:** start with `--board-game go` (add `--players 3` for a multi-player game), then press ⇧⌘B.
+
+### Playing Nova from Slack or Signal
+
+`GTNW Chess --wopr` plays one turn headless: JSON on stdin (game, seed, history, level, your move), JSON on stdout (the moves played, the status, the legal moves) plus an optional PNG of the board.
+
+Nova's gateway answers any message starting with `wopr` through it, with no LLM in between:
+- `wopr play chess hard`
+- `wopr play conquest 3 nova`
+- `wopr e4`
+- `wopr #3` (the 3rd move in the list)
+- `wopr moves`, `wopr board`, `wopr resign`
+
+On Slack the board image is posted into the thread.
+
+### Ratings and the GTNW link
+
+Nova rates every human game, from this app and from Slack, per player per game (Elo). The AI levels are fixed marks: Easy 800, Medium 1100, Hard 1400, Nova 1700.
+- **Where to see them:** a **WOPR Standings** table on Grafana's Home page, and a weekly standings post.
+- **GTNW link:** your last 30 days of results are published to the Games DB, where a running **GTNW** campaign picks them up. A win calms the Joint Chiefs (DEFCON relief); a loss gives the press something to ask about.
 
 ## LAN play
 

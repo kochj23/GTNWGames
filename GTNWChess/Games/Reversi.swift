@@ -117,6 +117,7 @@ public struct Reversi: HeuristicGame {
 }
 
 extension Reversi {
+    public var pieceStyle: PieceStyle { .flat }
     public var name: String { "Reversi" }
     public func shape(of c: Cell) -> MoveShape { MoveShape(path: [c], text: Board8.square(c)) }
 }

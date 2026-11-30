@@ -58,16 +58,19 @@ struct ArcadeView: View {
         HStack(spacing: 8) {
             Button("Undo") { c.undo() }.disabled(!c.canUndo).keyboardShortcut("z")
             Button("Ask Nova") { c.askNova() }.disabled(c.novaBusy)
+            ForEach(c.actions, id: \.index) { a in
+                Button(a.text) { c.playListed(a.index) }.buttonStyle(GTNWButtonStyle(color: ArcadeTheme.header, prominent: true))
+            }
             Toggle("COMMENTARY", isOn: $c.commentaryOn).toggleStyle(.switch).font(ArcadeTheme.mono(11))
             Spacer()
             ForEach(0..<c.players, id: \.self) { p in
                 HStack(spacing: 4) {
                     Circle().fill(Color(nsColor: ArcadeTheme.seatColor(p))).frame(width: 9, height: 9)
-                    Text(c.players > 2 ? "\(c.game.pieces(of: p))" : "\(c.seatNames[p]) \(c.game.pieces(of: p))").font(ArcadeTheme.mono(11, p == c.game.current ? .bold : .regular))
+                    Text(c.players > 2 ? "\(c.game.score(of: p))" : "\(c.seatNames[p]) \(c.game.score(of: p))").font(ArcadeTheme.mono(11, p == c.game.current ? .bold : .regular))
                         .foregroundStyle(p == c.game.current ? Color(nsColor: ArcadeTheme.seatColor(p)) : ArcadeTheme.dim)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(c.seatNames[p]), \(c.game.pieces(of: p)) pieces")
+                .accessibilityLabel("\(c.seatNames[p]), \(c.kind.scoreNoun) \(c.game.score(of: p))")
             }
         }
         .buttonStyle(GTNWButtonStyle())

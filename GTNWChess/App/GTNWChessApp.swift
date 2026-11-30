@@ -3,7 +3,7 @@
 //  GTNW Chess
 //
 //  App entry: one restorable main window, the Settings window, and the native menus (New Game, Open/Save PGN,
-//  Undo, Flip Board, 2D/3D, Full Screen, LAN, hints). Headless flags: --setup-credentials, --selftest.
+//  Undo, Flip Board, 2D/3D, Full Screen, LAN, hints). Headless flags: --setup-credentials, --selftest, --wopr (one Slack/Signal turn; see WOPRCLI).
 //
 
 import NovaAIKit
@@ -195,6 +195,7 @@ enum CLI {
                 exit(1)
             }
         }
+        if a.contains("--wopr") { WOPRCLI.run() }
         if a.contains("--selftest") {
             let p = Position.start
             let move = UCIEngine.locate().flatMap(selftestMove)

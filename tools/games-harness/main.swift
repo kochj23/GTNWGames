@@ -1,8 +1,5 @@
 import Foundation
 
-func check(_ c: Bool, _ m: String) { if c { print("  ok  \(m)") } else { print("  FAIL \(m)"); exit(1) } }
-var _rng: UInt64 = 0x9E3779B97F4A7C15
-func rnd(_ n: Int) -> Int { _rng = _rng &* 6364136223846793005 &+ 1442695040888963407; return Int((_rng >> 33) % UInt64(max(1, n))) }
 
 print("ConnectFour:")
 var h = ConnectFour()
@@ -166,10 +163,10 @@ for kind in BoardGameKind.allCases {
         check(!g.play(index: -1) && !g.play(index: 10_000) && g.history.isEmpty, "\(kind.title) \(n)p: bad index rejected")
         var plies = 0
         while !g.isOver && plies < 40 { check(g.play(index: rnd(g.shapes().count)), "\(kind.title): random index plays"); plies += 1 }
-        let again = AnyBoardGame.replay(kind, players: n, g.history)
+        let again = AnyBoardGame.replay(kind, players: n, seed: g.seed, g.history)
         check(again != nil && again!.layout.cells.allSatisfy { again!.occupant($0) == g.occupant($0) } && again!.current == g.current,
               "\(kind.title) \(n)p: replay of \(plies) indices reproduces the position")
-        check(g.shapes().allSatisfy { !$0.text.isEmpty && !$0.path.isEmpty }, "\(kind.title): every move has a shape")
+        check(g.shapes().allSatisfy { !$0.text.isEmpty }, "\(kind.title): every move has text (an empty path = PASS-style action)")
     }
 }
 
@@ -179,14 +176,35 @@ for kind in BoardGameKind.allCases {
         for level in 0...3 {
             var worst = 0.0
             var g = kind.make(players: n)
-            for _ in 0..<(kind == .connectFour ? 6 : 24) { _ = g.play(index: rnd(g.shapes().count)) }
-            for _ in 0..<3 {
+            for _ in 0..<(kind == .connectFour ? 6 : 24) where !g.isOver { _ = g.play(index: rnd(g.shapes().count)) }
+            for _ in 0..<3 where !g.isOver {   // short games (Mancala) can end during the random warm-up
                 let t = Date(); let i = g.aiIndex(level: level); worst = max(worst, Date().timeIntervalSince(t))
                 check(i != nil, "ai answers")
             }
             print(String(format: "  %@ %dp L%d: %.2fs", kind.title, n, level, worst))
             check(worst < 4.0, "\(kind.title) L\(level) answers in < 4 s")
         }
+    }
+}
+
+for (name, t) in [("Gomoku", testGomoku), ("Hex", testHex), ("DotsAndBoxes", testDotsAndBoxes),
+                  ("NineMensMorris", testNineMensMorris), ("Mancala", testMancala), ("Backgammon", testBackgammon),
+                  ("Go", testGo), ("Battleship", testBattleship), ("Conquest", testConquest)] {
+    print("\(name):"); t()
+}
+
+print("Every kind through AnyBoardGame (the app's path):")
+for kind in BoardGameKind.allCases {
+    for n in kind.playerOptions {
+        let g = randomPlayout(kind, players: n, seed: 42)
+        let r = AnyBoardGame.replay(kind, players: n, seed: 42, g.history)
+        check(r != nil && r!.isOver == g.isOver && r!.winner == g.winner && r!.current == g.current,
+              "\(kind.title) (\(n)p): seed + history replays the same game")
+        var a = kind.make(players: n, seed: 7)
+        let t0 = Date()
+        for _ in 0..<6 where !a.isOver { if let i = a.aiIndex(level: 3) { a.play(index: i) } }
+        check(Date().timeIntervalSince(t0) < 12, "\(kind.title) (\(n)p): 6 Nova-level moves in < 12 s")
+        check(!kind.title.isEmpty && !kind.blurb.isEmpty && kind.defconScale > 0, "\(kind.title): catalogue entry")
     }
 }
 

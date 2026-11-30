@@ -38,6 +38,44 @@ final class BoardGameEngineTests: XCTestCase {
         XCTAssertEqual(Set((0..<6).map { g.target(of: $0) }).count, 6)
     }
 
+    func testSeededGamesReplayIdenticallyAndSeedsDiffer() {
+        for kind in [BoardGameKind.backgammon, .battleship, .conquest] {
+            var g = kind.make(players: 2, seed: 99)
+            for _ in 0..<40 where !g.isOver { g.play(index: 0) }
+            let r = AnyBoardGame.replay(kind, players: 2, seed: 99, g.history)!
+            XCTAssertTrue(r.layout.cells.allSatisfy { r.occupant($0) == g.occupant($0) && r.stack($0) == g.stack($0) }, kind.title)
+            XCTAssertEqual(r.statusNote, g.statusNote, kind.title)
+        }
+        let a = BoardGameKind.battleship.make(seed: 1), b = BoardGameKind.battleship.make(seed: 2)
+        XCTAssertFalse(a.layout.cells.allSatisfy { a.occupant($0) == b.occupant($0) }, "different seeds, different fleets")
+    }
+
+    func testBattleshipHidesTheEnemyFleet() {
+        let g = BoardGameKind.battleship.make(seed: 5)
+        let all = g.layout.cells.filter { g.occupant($0) != nil }.count
+        let mine = g.layout.cells.filter { g.occupant($0, viewer: 0) != nil }.count
+        XCTAssertEqual(all, 34)
+        XCTAssertEqual(mine, 17, "seat 0 sees only its own 17 ship squares")
+    }
+
+    func testWOPRResolvesFreeTextMoves() throws {
+        let texts = ["c3-d4", "c3-b4", "column 4", "fire C7", "pass"]
+        XCTAssertEqual(try WOPRCLI.resolve("C3 - D4", in: texts), 0)
+        XCTAssertEqual(try WOPRCLI.resolve("#2", in: texts), 1)
+        XCTAssertEqual(try WOPRCLI.resolve("4", in: texts), 2)
+        XCTAssertEqual(try WOPRCLI.resolve("c7", in: texts), 3)
+        XCTAssertThrowsError(try WOPRCLI.resolve("c3", in: texts), "ambiguous")
+        XCTAssertThrowsError(try WOPRCLI.resolve("z9", in: texts))
+    }
+
+    func testEveryKindRendersA2DBoard() throws {
+        for kind in BoardGameKind.allCases {
+            let g = kind.make(players: kind.playerOptions[0], seed: 3)
+            let png = try WOPRCLI.render(g, viewer: 0, names: ArcadeTheme.seatNames(g.playerCount))
+            XCTAssertGreaterThan(png.count, 5_000, kind.title)
+        }
+    }
+
     func testParanoidAITakesAWinInConnectFour() {
         var g = ConnectFour()
         for c in [0, 6, 1, 6, 2, 6] { g.apply(c) }
@@ -164,6 +202,23 @@ final class ArcadeControllerTests: XCTestCase {
         let c = make()
         c.newGame(.checkers, players: 2, seats: [.human, .human])
         XCTAssertTrue(c.facts().contains("7 legal moves, 0 of them captures"))
+    }
+
+    func testNonBoardActionsBecomeButtons() {
+        let c = make()
+        c.newGame(.go, players: 2, seats: [.human, .human])
+        XCTAssertEqual(c.actions.map(\.text), ["pass"])
+        c.playListed(c.actions[0].index)
+        XCTAssertEqual(c.game.history.count, 1)
+        XCTAssertNil(c.selected)
+    }
+
+    func testOpeningDefconIsCalmForEveryGame() {
+        let c = make()
+        for kind in BoardGameKind.allCases {
+            c.newGame(kind, players: 2, seats: [.human, .human])
+            XCTAssertGreaterThanOrEqual(c.defcon, 2, "\(kind.title) shouldn't open at DEFCON 1")
+        }
     }
 
     func testThemeNamesAndDefcon() {

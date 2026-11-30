@@ -43,6 +43,37 @@ public struct MoveShape: Hashable, Sendable {
     }
 }
 
+/// How the generic renderer draws a cell (the board under any piece).
+public enum CellStyle: Sendable, Equatable {
+    case tile(dark: Bool)          // square tile (checkers, Reversi, Battleship)
+    case hole                      // round recess (Connect Four, Chinese checkers)
+    case point                     // small dot on a line diagram (Go, Gomoku, Nine Men's Morris, dots of Dots & Boxes)
+    case hex                       // hexagon (Hex)
+    case slot(horizontal: Bool)    // an edge between dots (Dots & Boxes); an occupied slot draws as a lit bar
+    case box                       // the square inside four edges (Dots & Boxes); occupied = filled in the owner's colour
+    case pit                       // large bowl (Mancala pits and stores)
+    case triangle(up: Bool)        // a long point (backgammon); up = pointing toward smaller y
+    case node                      // a round territory pad (Risk-style maps); `lines` draws the borders
+    case blank                     // clickable but drawn as nothing (backgammon bar / bear-off tray)
+}
+
+/// How pieces are drawn. Counts above 1 (stack) draw as a short pile with a number badge.
+public enum PieceStyle: Sendable, Equatable { case disc, flat, sphere, stone, block }
+
+/// Seeded, value-type RNG (SplitMix64) for games with dice or a random setup: the seed is recorded and sent over
+/// LAN, so replay (undo, resync) reproduces every roll.
+public struct SeededRNG: RandomNumberGenerator, Hashable, Sendable {
+    public private(set) var state: UInt64
+    public init(seed: UInt64) { state = seed }
+    public mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}
+
 /// A playable board game: enough for a generic UI to render it and drive turns, and for the AI to search it.
 public protocol BoardGame: Sendable {
     associatedtype Move: Hashable & Sendable
@@ -66,6 +97,22 @@ public protocol BoardGame: Sendable {
     func marker(_ cell: Cell) -> String?
     /// Display name per seat. Default: Solar / Void.
     var seatNames: [String] { get }
+
+    // Rendering + UI hooks (all have defaults).
+    func cellStyle(_ cell: Cell) -> CellStyle
+    var pieceStyle: PieceStyle { get }
+    /// Board lines between cell centres (Go grid, Morris lines, map borders).
+    var lines: [(Cell, Cell)] { get }
+    /// What `viewer` may see in a cell (hidden information: Battleship hides the enemy fleet). nil viewer = everything.
+    func occupant(_ cell: Cell, viewer: PlayerIndex?) -> PlayerIndex?
+    /// Pieces piled in a cell (backgammon checkers, armies). Default 1 when occupied.
+    func stack(_ cell: Cell) -> Int
+    /// Small caption under a cell (territory names, pit numbers). Default none.
+    func label(_ cell: Cell) -> String?
+    /// Per-seat score shown in the UI. Default: pieces on the board.
+    func score(of player: PlayerIndex) -> Int
+    /// Extra state for the status line ("ROLL 3·5", "REMOVE A PIECE"). Default none.
+    var statusNote: String? { get }
 }
 
 public extension BoardGame {
@@ -73,12 +120,27 @@ public extension BoardGame {
     func marker(_ cell: Cell) -> String? { nil }
     var seatNames: [String] { ["Solar", "Void", "Crimson", "Verdant", "Azure", "Ivory"].prefix(playerCount).map { $0 } }
     func pieces(of p: PlayerIndex) -> Int { layout.cells.filter { occupant($0) == p }.count }
+    func cellStyle(_ cell: Cell) -> CellStyle { .tile(dark: (cell.col + cell.row) % 2 == 1) }
+    var pieceStyle: PieceStyle { .disc }
+    var lines: [(Cell, Cell)] { [] }
+    func occupant(_ cell: Cell, viewer: PlayerIndex?) -> PlayerIndex? { occupant(cell) }
+    func stack(_ cell: Cell) -> Int { occupant(cell) == nil ? 0 : 1 }
+    func label(_ cell: Cell) -> String? { nil }
+    func score(of player: PlayerIndex) -> Int { pieces(of: player) }
+    var statusNote: String? { nil }
 }
 
 /// A two-player zero-sum game that can be driven by the built-in alpha-beta AI.
 public protocol HeuristicGame: BoardGame {
     /// Static evaluation from `player`'s perspective; larger is better for `player`. Need not handle terminals.
     func evaluate(for player: PlayerIndex) -> Double
+    /// A game-specific AI (dice, hidden information, Monte Carlo) as an index into legalMoves(); nil = use the
+    /// generic ParanoidAI with BoardGameKind's depth table. Default nil.
+    func customAI(level: Int) -> Int?
+}
+
+public extension HeuristicGame {
+    func customAI(level: Int) -> Int? { nil }
 }
 
 /// Depth-limited negamax with alpha-beta pruning over any value-type HeuristicGame (two players).
@@ -145,12 +207,17 @@ public struct ParanoidAI<G: HeuristicGame> {
         if moves.count == 1 { return 0 }
         let root = game.current
         var scored: [(Int, Double)] = []
+        var exact: Set<Int> = []
         var alpha = -Double.infinity
         for (i, m) in moves.enumerated() {
             var child = game
             child.apply(m)
             // With blunder > 0 we need honest scores for every move, so no root cutoff then.
-            let s = search(child, depth: maxDepth - 1, alpha: blunder > 0 ? -Double.infinity : alpha, beta: .infinity, root: root)
+            let window = blunder > 0 ? -Double.infinity : alpha
+            let s = search(child, depth: maxDepth - 1, alpha: window, beta: .infinity, root: root)
+            // A score at or below the window is only an upper bound (the search was cut short), so it may never
+            // tie with the best move: otherwise the random tie-break could pick a losing move on Hard/Nova.
+            if s > window || window == -.infinity { exact.insert(i) }
             scored.append((i, s))
             alpha = Swift.max(alpha, s)
         }
@@ -160,7 +227,7 @@ public struct ParanoidAI<G: HeuristicGame> {
             return scored[Int.random(in: 0..<half, using: &rng)].0
         }
         // Ties: random among equal best, so the AI doesn't play the same game every time.
-        let top = scored.prefix { $0.1 == scored[0].1 }
+        let top = scored.prefix { $0.1 == scored[0].1 }.filter { exact.contains($0.0) }
         return top.randomElement(using: &rng)!.0
     }
 
@@ -200,13 +267,17 @@ public extension HeuristicGame {
         c.apply(legalMoves()[index])
         return c
     }
-    func erasedAIIndex(depth: Int, blunder: Double) -> Int? { ParanoidAI<Self>(maxDepth: depth, blunder: blunder).bestIndex(self) }
+    func erasedAIIndex(level: Int, depth: Int, blunder: Double) -> Int? {
+        if let i = customAI(level: level) { return i }
+        return ParanoidAI<Self>(maxDepth: depth, blunder: blunder).bestIndex(self)
+    }
     func erasedEvaluate(_ p: PlayerIndex) -> Double { evaluate(for: p) }
 }
 
 /// The games the Board Games window offers. Chess keeps its own engine and window.
 public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable {
-    case checkers, reversi, connectFour, chineseCheckers
+    case checkers, reversi, connectFour, chineseCheckers, gomoku, hex, dotsAndBoxes, nineMensMorris, mancala,
+         backgammon, go, battleship, conquest
     public var id: String { rawValue }
 
     public var title: String {
@@ -215,6 +286,15 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .reversi: return "Reversi"
         case .connectFour: return "Connect Four"
         case .chineseCheckers: return "Chinese Checkers"
+        case .gomoku: return "Gomoku"
+        case .hex: return "Hex"
+        case .dotsAndBoxes: return "Dots & Boxes"
+        case .nineMensMorris: return "Nine Men's Morris"
+        case .mancala: return "Mancala"
+        case .backgammon: return "Backgammon"
+        case .go: return "Go 9×9"
+        case .battleship: return "Battleship"
+        case .conquest: return "Global Conquest"
         }
     }
 
@@ -224,18 +304,87 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .reversi: return "Place a disc to outflank a line of the enemy's; everything you trap flips. Most discs wins."
         case .connectFour: return "Drop discs into columns. Four in a row, any direction, wins."
         case .chineseCheckers: return "Race all ten marbles into the opposite point of the star. Step, or chain hops over any marble."
+        case .gomoku: return "Place stones on the intersections. Five or more in a row, in any direction, wins."
+        case .hex: return "Place a stone on any empty hexagon. BLUE joins top to bottom, RED joins left to right. The board always fills to one winner."
+        case .dotsAndBoxes: return "Take turns drawing a line between two dots. Close the fourth side of a box to claim it and move again. Most boxes wins."
+        case .nineMensMorris: return "Place your nine men, then slide them along the lines; three in a row (a mill) lets you remove an enemy man. Down to two men, or unable to move, you lose."
+        case .mancala: return "Scoop up a pit and sow its seeds one by one counter-clockwise; end in your store to go again, end in your own empty pit to capture the pit opposite. Most seeds in store wins."
+        case .backgammon: return "Roll, then move your checkers around the board by the dice; hit lone enemy checkers to send them back, bring all fifteen home, then bear them off first."
+        case .go: return "Place stones on the intersections to surround territory; a group with no liberties is captured, and stones plus surrounded points win, with White (RED FORCE) getting 7.5 komi."
+        case .battleship: return "Your fleet is hidden on the left ocean, theirs on the right. Take turns firing at a square; sink every enemy ship first."
+        case .conquest: return "Reinforce, roll dice to attack neighbouring sectors, then fortify; hold a whole theatre for bonus armies. Conquer every sector to win."
         }
     }
 
-    /// Seat counts this game supports.
-    public var playerOptions: [Int] { self == .chineseCheckers ? [2, 3, 4, 6] : [2] }
+    /// Evaluation magnitude that means "clearly winning" (drives the DEFCON chip).
+    public var defconScale: Double {
+        switch self {
+        case .checkers: return 4
+        case .reversi: return 40
+        case .connectFour: return 60
+        case .chineseCheckers: return 30
+        case .gomoku: return 300
+        case .hex: return 30
+        case .dotsAndBoxes: return 5
+        case .nineMensMorris: return 200
+        case .mancala: return 8
+        case .backgammon: return 60
+        case .go: return 30          // komi alone is 7.5: the gauge must not open at DEFCON 1
+        case .battleship: return 8
+        case .conquest: return 10
+        }
+    }
 
-    public func make(players: Int = 2) -> AnyBoardGame {
+    /// What `score(of:)` counts, for the UI and Nova.
+    public var scoreNoun: String {
+        switch self {
+        case .checkers, .chineseCheckers: return "pieces"
+        case .reversi, .connectFour: return "discs"
+        case .gomoku, .hex: return "stones"
+        case .dotsAndBoxes: return "boxes"
+        case .nineMensMorris: return "men"
+        case .mancala: return "seeds in store"
+        case .backgammon: return "borne off"
+        case .go: return "points"
+        case .battleship: return "ships sunk"
+        case .conquest: return "sectors"
+        }
+    }
+
+    /// Captures happen every few moves (wargames, Go): Nova comments on only some of them.
+    public var capturesAreRoutine: Bool { [.go, .backgammon, .battleship, .conquest, .dotsAndBoxes, .mancala].contains(self) }
+
+    /// Seat counts this game supports.
+    public var playerOptions: [Int] {
+        switch self {
+        case .chineseCheckers: return [2, 3, 4, 6]
+        case .conquest: return [2, 3, 4]
+        default: return [2]
+        }
+    }
+
+    /// `seed` drives dice and random setups (recorded, and sent over LAN); deterministic games ignore it.
+    public func make(players: Int = 2, seed: UInt64 = 0) -> AnyBoardGame {
+        var g = makeBase(players: players, seed: seed)
+        g.seed = seed
+        return g
+    }
+
+    private func makeBase(players: Int, seed: UInt64) -> AnyBoardGame {
         switch self {
         case .checkers: return AnyBoardGame(Checkers(), kind: self)
         case .reversi: return AnyBoardGame(Reversi(), kind: self)
         case .connectFour: return AnyBoardGame(ConnectFour(), kind: self)
         case .chineseCheckers: return AnyBoardGame(ChineseCheckers(players: playerOptions.contains(players) ? players : 2), kind: self)
+        case .gomoku: return AnyBoardGame(Gomoku(), kind: self)
+        case .hex: return AnyBoardGame(Hex(), kind: self)
+        case .dotsAndBoxes: return AnyBoardGame(DotsAndBoxes(), kind: self)
+        case .nineMensMorris: return AnyBoardGame(NineMensMorris(), kind: self)
+        case .mancala: return AnyBoardGame(Mancala(), kind: self)
+        case .backgammon: return AnyBoardGame(Backgammon(seed: seed), kind: self)
+        case .go: return AnyBoardGame(Go(), kind: self)
+        case .battleship: return AnyBoardGame(Battleship(seed: seed), kind: self)
+        case .conquest: return AnyBoardGame(Conquest(players: playerOptions.contains(players) ? players : 2, seed: seed), kind: self)
         }
     }
 
@@ -245,9 +394,15 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         let blunder = [0.4, 0.12, 0.0, 0.0][l]
         switch self {
         case .connectFour: return ([2, 4, 7, 8][l], blunder)
-        case .reversi: return ([1, 3, 5, 6][l], blunder)
+        // ponytail: depth 6 had a 5-10 s tail in busy midgames (no move ordering); 5 tops out ~0.35 s. Iterative
+        // deepening with a time budget would buy the extra ply back if Nova-level Reversi ever feels soft.
+        case .reversi: return ([1, 3, 4, 5][l], blunder)
         case .checkers: return ([2, 4, 7, 8][l], blunder)
         case .chineseCheckers: return (players == 2 ? [1, 2, 3, 3][l] : [1, 1, 2, 3][l], blunder)
+        case .nineMensMorris: return ([2, 3, 5, 6][l], blunder)
+        case .mancala: return ([2, 5, 9, 12][l], blunder)
+        // Custom AIs (customAI(level:)) ignore the depth.
+        case .gomoku, .hex, .dotsAndBoxes, .backgammon, .go, .battleship, .conquest: return (1, blunder)
         }
     }
 }
@@ -257,6 +412,7 @@ public struct AnyBoardGame: Sendable {
     public private(set) var base: any HeuristicGame
     public let kind: BoardGameKind
     public private(set) var history: [Int] = []
+    public fileprivate(set) var seed: UInt64 = 0
 
     public init<G: HeuristicGame>(_ g: G, kind: BoardGameKind) { base = g; self.kind = kind }
 
@@ -268,6 +424,14 @@ public struct AnyBoardGame: Sendable {
     public var layout: BoardLayout { base.layout }
     public var seatNames: [String] { base.seatNames }
     public func occupant(_ c: Cell) -> PlayerIndex? { base.occupant(c) }
+    public func occupant(_ c: Cell, viewer: PlayerIndex?) -> PlayerIndex? { base.occupant(c, viewer: viewer) }
+    public func cellStyle(_ c: Cell) -> CellStyle { base.cellStyle(c) }
+    public var pieceStyle: PieceStyle { base.pieceStyle }
+    public var lines: [(Cell, Cell)] { base.lines }
+    public func stack(_ c: Cell) -> Int { base.stack(c) }
+    public func label(_ c: Cell) -> String? { base.label(c) }
+    public func score(of p: PlayerIndex) -> Int { base.score(of: p) }
+    public var statusNote: String? { base.statusNote }
     public func point(_ c: Cell) -> (x: Double, y: Double) { base.point(c) }
     public func marker(_ c: Cell) -> String? { base.marker(c) }
     public func pieces(of p: PlayerIndex) -> Int { base.pieces(of: p) }
@@ -285,12 +449,12 @@ public struct AnyBoardGame: Sendable {
 
     public func aiIndex(level: Int) -> Int? {
         let p = kind.ai(level: level, players: playerCount)
-        return base.erasedAIIndex(depth: p.depth, blunder: p.blunder)
+        return base.erasedAIIndex(level: level, depth: p.depth, blunder: p.blunder)
     }
 
     /// Rebuild from a start + move indices (undo, LAN resync, resume). Nil if any index is illegal.
-    public static func replay(_ kind: BoardGameKind, players: Int, _ moves: [Int]) -> AnyBoardGame? {
-        var g = kind.make(players: players)
+    public static func replay(_ kind: BoardGameKind, players: Int, seed: UInt64 = 0, _ moves: [Int]) -> AnyBoardGame? {
+        var g = kind.make(players: players, seed: seed)
         for i in moves { guard g.play(index: i) else { return nil } }
         return g
     }
