@@ -85,7 +85,8 @@ final class BoardGameEngineTests: XCTestCase {
     func testAIAnswersQuicklyAtNovaLevel() {
         for kind in BoardGameKind.allCases {
             var g = kind.make(players: 2)
-            for _ in 0..<8 { _ = g.play(index: 0) }
+            // Stop short of a finished game (Tic-Tac-Toe can end inside 8 moves).
+            for _ in 0..<8 { var h = g; _ = h.play(index: 0); if h.isOver { break }; g = h }
             let t = Date()
             XCTAssertNotNil(g.aiIndex(level: 3), kind.title)
             XCTAssertLessThan(Date().timeIntervalSince(t), 8, "\(kind.title) Nova-level move time (debug build)")

@@ -270,6 +270,8 @@ extension Hex {
     }
     public func point(_ c: Cell) -> (x: Double, y: Double) { (Double(c.col) + Double(c.row) * 0.5, Double(c.row) * 0.8660254) }
     public func cellStyle(_ cell: Cell) -> CellStyle { .hex }
+    /// 3D robot: stones are Oracles.
+    public func rank(_ cell: Cell) -> Int { 2 }
     public var pieceStyle: PieceStyle { .stone }
     public var statusNote: String? { "BLUE joins top–bottom · RED joins left–right" }
 }

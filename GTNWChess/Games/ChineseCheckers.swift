@@ -196,5 +196,7 @@ public struct ChineseCheckers: HeuristicGame {
         return MoveShape(path: m.path, text: text)
     }
     public func cellStyle(_ cell: Cell) -> CellStyle { .hole }
+    /// 3D robot: marbles are spring-legged Vaulters (they hop).
+    public func rank(_ cell: Cell) -> Int { 1 }
     public var pieceStyle: PieceStyle { .sphere }
 }

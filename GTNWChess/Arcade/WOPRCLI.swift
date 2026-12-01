@@ -251,12 +251,36 @@ enum WOPRCLI {
                         if g.pieceStyle == .block { cg.fill(CGRect(x: p.x - pr, y: p.y - pr, width: 2 * pr, height: 2 * pr)) }
                         else { cg.fillEllipse(in: CGRect(x: p.x - pr, y: p.y - pr, width: 2 * pr, height: 2 * pr)) }
                         let n = g.stack(c)
-                        if n > 1 { text("\(n)", at: p, size: unit * 0.38, color: .black) }
+                        if n > 1 && g.marker(c) == nil { text("\(n)", at: p, size: unit * 0.38, color: .black) }
+                    }
+                }
+                // Chips nobody owns yet (the poker pot): a gold stack.
+                if g.occupant(c, viewer: viewer) == nil, g.stack(c) > 0, g.card(c, viewer: viewer) == nil {
+                    let pr = unit * 0.38
+                    cg.setFillColor(ArcadeTheme.terminalAmber.cgColor)
+                    cg.fillEllipse(in: CGRect(x: p.x - pr, y: p.y - pr, width: 2 * pr, height: 2 * pr))
+                }
+                // Playing cards: a face (rank + suit, red for ♥♦) or a GTNW-blue back for "??".
+                if let card = g.card(c, viewer: viewer) {
+                    let w = unit * 0.78, h = unit * 1.08
+                    let r = CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h)
+                    let path = CGPath(roundedRect: r, cornerWidth: unit * 0.08, cornerHeight: unit * 0.08, transform: nil)
+                    cg.addPath(path)
+                    if card == "??" {
+                        cg.setFillColor(NSColor(red: 0.05, green: 0.16, blue: 0.38, alpha: 1).cgColor); cg.fillPath()
+                        cg.addPath(path); cg.setStrokeColor(cyan.cgColor); cg.setLineWidth(2); cg.strokePath()
+                        text("W", at: p, size: unit * 0.4, color: cyan)
+                    } else {
+                        cg.setFillColor(NSColor(white: 0.96, alpha: 1).cgColor); cg.fillPath()
+                        let red = card.contains("♥") || card.contains("♦")
+                        text(card, at: p, size: unit * (card.count > 2 ? 0.3 : 0.36),
+                             color: red ? NSColor(red: 0.8, green: 0.05, blue: 0.1, alpha: 1) : .black)
                     }
                 }
                 if let m = g.marker(c) {
                     let hit = m == "X", onPiece = g.occupant(c, viewer: viewer) != nil
-                    text(m == "K" ? "♛" : m, at: p, size: unit * (hit ? 0.6 : 0.4),
+                    let onCard = g.card(c, viewer: viewer) != nil   // a count on a card pile goes under it
+                    text(m == "K" ? "♛" : m, at: onCard ? CGPoint(x: p.x, y: p.y + unit * 0.72) : p, size: unit * (hit ? 0.6 : (onCard ? 0.28 : 0.4)),
                          color: hit ? ArcadeTheme.terminalRed : (onPiece ? .black : ArcadeTheme.terminalAmber))
                 }
             }

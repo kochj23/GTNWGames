@@ -32,6 +32,17 @@ enum AppLaunch {
         !GamesSiteClient.bundledCA(bundle).isEmpty || !PGConfig.bundledCA(bundle).isEmpty
     }
 
+    static let gtnwBundleID = "com.wopr.gtnw.macos"
+    /// Flags that set up a chess game go straight to the chess window.
+    static var wantsChess: Bool {
+        let a = CommandLine.arguments
+        return ["--vs-nova", "--lan-host", "--lan-join", "--fen", "--pgn", "--auto-moves", "--2d", "--chess"].contains(where: a.contains)
+    }
+    static var skipsIntro: Bool {
+        RuntimeEnv.underXCTest || RuntimeEnv.demo || wantsChess || CommandLine.arguments.contains("--skip-intro")
+            || RuntimeEnv.argument(after: "--board-game") != nil
+    }
+
     /// Launch arguments used for screenshots, QA and the two-instance LAN test.
     static func applyLaunchArguments(_ c: GameController) {
         let a = CommandLine.arguments
@@ -79,6 +90,7 @@ struct GTNWChessApp: App {
     @StateObject private var controller: GameController
     @StateObject private var ai: NovaAI
     @StateObject private var arcade: ArcadeController
+    @StateObject private var terminal: WOPRTerminal
     // Remappable gameplay shortcuts (Settings › Keys); reading them here rebuilds the menus when one changes.
     @AppStorage(GameKey.hint.prefKey) private var hintKey = GameKey.hint.defaultCombo.stored
     @AppStorage(GameKey.undo.prefKey) private var undoKey = GameKey.undo.defaultCombo.stored
@@ -91,6 +103,9 @@ struct GTNWChessApp: App {
 
     init() {
         CLI.runIfRequested()
+        // Every launch picks its own window (the WOPR terminal, or the one a flag names). AppKit restoring stale
+        // state from a killed run left the app with no window at all, so restoration is off.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         Prefs.register()
         let c = GameController()
         _controller = StateObject(wrappedValue: c)
@@ -101,6 +116,7 @@ struct GTNWChessApp: App {
             arcade.newGame(k, players: n, seats: ArcadeController.defaultSeats(players: n))
         }
         _arcade = StateObject(wrappedValue: arcade)
+        _terminal = StateObject(wrappedValue: WOPRTerminal(playIntro: !AppLaunch.skipsIntro))
         AppLaunch.controller = c
         SoundPlayer.shared.enabled = UserDefaults.standard.bool(forKey: Prefs.sound)
         SoundPlayer.shared.volume = Float(UserDefaults.standard.double(forKey: Prefs.volume))
@@ -117,11 +133,19 @@ struct GTNWChessApp: App {
     }
 
     var body: some Scene {
-        Window("GTNW Chess", id: "main") {
+        // The first scene opens at launch: the WOPR terminal, where you choose the game (as in the film).
+        Window("GTNW Games", id: "wopr") {
+            WOPRLauncher(terminal: terminal, arcade: arcade)
+                .frame(minWidth: 980, minHeight: 640)
+        }
+        .defaultSize(width: 1280, height: 800)
+        .launch(.presented)
+        Window("Chess", id: "main") {
             ContentView(controller: controller, ai: ai)
                 .frame(minWidth: 920, minHeight: 600)
         }
         .defaultSize(width: 1280, height: 800)
+        .launch(.suppressed)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Game…") { post("new") }.keyboardShortcut("n")
@@ -153,13 +177,14 @@ struct GTNWChessApp: App {
                 Divider()
                 Button("Sign In to Nova Games…") { post("signin") }
             }
-            CommandMenu("Games") { BoardGamesMenuButton() }
+            CommandMenu("Games") { WOPRMenuButton(); BoardGamesMenuButton(); ChessMenuButton() }
         }
         Window(ArcadeTheme.windowTitle, id: "boardgames") {
             ArcadeView(c: arcade)
                 .frame(minWidth: 1100, minHeight: 680)
         }
         .defaultSize(width: 1360, height: 820)
+        .launch(.suppressed)
         Settings {
             SettingsView(controller: controller, ai: ai)
         }
@@ -223,10 +248,82 @@ enum CLI {
 
 private final class SelftestBox: @unchecked Sendable { var move: String? }
 
-/// Games ▸ Board Games… (checkers, Reversi, Connect Four, Chinese checkers) in their own window.
+/// Games ▸ WOPR Terminal: back to the game list.
+struct WOPRMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("WOPR Terminal") { openWindow(id: "wopr") }.keyboardShortcut("0", modifiers: [.command])
+    }
+}
+
+/// Games ▸ Chess.
+struct ChessMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Chess") { openWindow(id: "main") }.keyboardShortcut("c", modifiers: [.command, .option])
+    }
+}
+
+/// The terminal window: launches what the player picks into the chess or board-games window, or opens GTNW.
+struct WOPRLauncher: View {
+    @ObservedObject var terminal: WOPRTerminal
+    @ObservedObject var arcade: ArcadeController
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        WOPRTerminalView(t: terminal)
+            .onAppear {
+                terminal.launch = { launch($0) }
+                // QA/video capture: --terminal-script "help games;tic tac toe 0 players" types commands in turn.
+                if let script = RuntimeEnv.argument(after: "--terminal-script") {
+                    for (i, cmd) in script.split(separator: ";").enumerated() {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + Double(i) * 4) {
+                            terminal.flush(); terminal.input = cmd.uppercased(); terminal.submit()
+                        }
+                    }
+                }
+                // Launch flags for a specific game skip the terminal step (screenshots, LAN tests, QA).
+                if AppLaunch.wantsChess { openWindow(id: "main") }
+                if RuntimeEnv.argument(after: "--board-game") != nil { openWindow(id: "boardgames") }
+            }
+    }
+
+    private func launch(_ l: WOPRTerminal.Launch) {
+        switch l {
+        case .chess:
+            openWindow(id: "main")
+        case .board(let k):
+            let n = k.rawValue == "poker" && k.playerOptions.contains(4) ? 4 : k.playerOptions[0]
+            arcade.newGame(k, players: n, seats: ArcadeController.defaultSeats(players: n))
+            openWindow(id: "boardgames")
+        case .gtnw:
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppLaunch.gtnwBundleID) {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            } else {
+                terminal.say(["GTNW IS NOT INSTALLED ON THIS MACHINE.", "HOW ABOUT A NICE GAME OF CHESS?"])
+            }
+        }
+    }
+}
+
+/// Games ▸ Board Games… in their own window.
 struct BoardGamesMenuButton: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         Button("Board Games…") { openWindow(id: "boardgames") }.keyboardShortcut("b", modifiers: [.command, .shift])
+    }
+}
+
+enum LaunchPresence { case presented, suppressed }
+
+extension Scene {
+    /// Every launch starts at the WOPR terminal (as in the film): it always opens, and the game windows are neither
+    /// opened nor restored on their own (macOS 15+; on 14 the first scene opens and restoration applies).
+    func launch(_ p: LaunchPresence) -> some Scene {
+        if #available(macOS 15, *) {
+            return self.defaultLaunchBehavior(p == .presented ? .presented : .suppressed).restorationBehavior(.disabled)
+        } else {
+            return self
+        }
     }
 }

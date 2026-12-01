@@ -32,7 +32,7 @@ enum Effects {
                       gravity: Bool = true) -> SCNParticleSystem {
         let p = SCNParticleSystem()
         p.particleImage = sprite
-        p.birthRate = count
+        p.birthRate = count * RenderQuality.live.particleScale
         p.emissionDuration = 0.08
         p.loops = false
         p.particleLifeSpan = life
@@ -120,5 +120,140 @@ enum Effects {
             let y = a.y + (b.y - a.y) * k + height * 4 * k * (1 - k)
             node.position = SCNVector3(x, y, z)
         }
+    }
+
+    // MARK: - Fire, smoke, water, gore
+
+    /// A looping fire emitter (stop it by removing the node). `size` scales the flames.
+    static func fire(size: CGFloat = 1, duration: CGFloat = 0) -> SCNParticleSystem {
+        let p = SCNParticleSystem()
+        p.particleImage = sprite
+        p.birthRate = 140 * size * RenderQuality.live.particleScale
+        p.loops = duration == 0
+        p.emissionDuration = duration == 0 ? 1 : duration
+        p.particleLifeSpan = 0.55
+        p.particleLifeSpanVariation = 0.25
+        p.particleVelocity = 0.55 * size
+        p.particleVelocityVariation = 0.3 * size
+        p.emittingDirection = SCNVector3(0, 1, 0)
+        p.spreadingAngle = 18
+        p.particleSize = 0.09 * size
+        p.particleSizeVariation = 0.04 * size
+        p.emitterShape = SCNSphere(radius: 0.12 * size)
+        p.birthLocation = .volume
+        p.blendMode = .additive
+        p.acceleration = SCNVector3(0, 0.9, 0)
+        let col = CAKeyframeAnimation()
+        col.values = [NSColor(red: 1, green: 0.95, blue: 0.6, alpha: 1), NSColor(red: 1, green: 0.45, blue: 0.05, alpha: 1),
+                      NSColor(red: 0.6, green: 0.08, blue: 0.02, alpha: 0)]
+        col.keyTimes = [0, 0.4, 1]
+        p.propertyControllers = [.color: SCNParticlePropertyController(animation: col)]
+        return p
+    }
+
+    static func smoke(size: CGFloat = 1) -> SCNParticleSystem {
+        let p = SCNParticleSystem()
+        p.particleImage = sprite
+        p.birthRate = 26 * size * RenderQuality.live.particleScale
+        p.loops = true
+        p.particleLifeSpan = 2.2
+        p.particleVelocity = 0.35
+        p.particleVelocityVariation = 0.15
+        p.emittingDirection = SCNVector3(0, 1, 0)
+        p.spreadingAngle = 14
+        p.particleSize = 0.18 * size
+        p.particleColor = NSColor(white: 0.08, alpha: 0.55)
+        p.blendMode = .alpha
+        p.acceleration = SCNVector3(0.08, 0.25, 0)
+        let grow = CAKeyframeAnimation()
+        grow.values = [0.5, 1.6, 2.6]
+        grow.keyTimes = [0, 0.5, 1]
+        let fade = CAKeyframeAnimation()
+        fade.values = [0.0, 0.6, 0.0]
+        fade.keyTimes = [0, 0.2, 1]
+        p.propertyControllers = [.size: SCNParticlePropertyController(animation: grow), .opacity: SCNParticlePropertyController(animation: fade)]
+        return p
+    }
+
+    /// A column of white water (Battleship miss).
+    static func splash() -> SCNParticleSystem {
+        let p = burst(color: NSColor(red: 0.75, green: 0.9, blue: 1, alpha: 1), count: 520, speed: 2.6, size: 0.05, life: 1.0)
+        p.spreadingAngle = 16
+        p.emittingDirection = SCNVector3(0, 1, 0)
+        p.acceleration = SCNVector3(0, -6.5, 0)
+        p.blendMode = .alpha
+        return p
+    }
+
+    /// Thick hydraulic fluid / oil, sprayed in `dir` (alpha-blended, heavy).
+    static func fluid(_ color: NSColor, count: CGFloat, dir: SCNVector3, spread: CGFloat = 40, speed: CGFloat = 3.0) -> SCNParticleSystem {
+        let p = burst(color: color, count: count, speed: speed, size: 0.05, life: 1.2)
+        p.blendMode = .alpha
+        p.spreadingAngle = spread
+        p.emittingDirection = dir
+        p.acceleration = SCNVector3(0, -7, 0)
+        return p
+    }
+
+    static let hydraulic = NSColor(red: 0.55, green: 0.02, blue: 0.04, alpha: 1)
+    static let oil = NSColor(red: 0.06, green: 0.04, blue: 0.03, alpha: 1)
+
+    /// An additive flame billboard (heat-wobbled by the geometry modifier at High/Ultra).
+    static func flameCone(_ color: NSColor, length: CGFloat) -> SCNNode {
+        let cone = SCNCone(topRadius: 0.22, bottomRadius: 0.02, height: length)
+        cone.heightSegmentCount = 8
+        let m = glowMaterial(color)
+        if RenderQuality.live.shaderEffects { m.shaderModifiers = [.geometry: MetalFX.flameGeometry] }
+        cone.materials = [m]
+        let n = SCNNode(geometry: cone)
+        n.name = "fx:flame"
+        return n
+    }
+
+    /// A small missile: a body with a glowing exhaust.
+    static func missile(_ color: NSColor) -> SCNNode {
+        let body = SCNCapsule(capRadius: 0.025, height: 0.16)
+        body.materials = [PieceFactory.material(NSColor(white: 0.75, alpha: 1), metal: 0.9, rough: 0.25)]
+        let n = SCNNode(geometry: body)
+        n.name = "fx:missile"
+        let tail = orb(color, radius: 0.035)
+        tail.position = SCNVector3(0, -0.09, 0)
+        n.addChildNode(tail)
+        return n
+    }
+
+    /// A spinning saw disc.
+    static func saw(_ color: NSColor) -> SCNNode {
+        let disc = SCNCylinder(radius: 0.17, height: 0.012)
+        disc.radialSegmentCount = 18
+        disc.materials = [PieceFactory.material(NSColor(white: 0.85, alpha: 1), metal: 1, rough: 0.15)]
+        let n = SCNNode(geometry: disc)
+        n.name = "fx:saw"
+        for i in 0..<10 {
+            let a = CGFloat(i) / 10 * 2 * .pi
+            let tooth = SCNPyramid(width: 0.04, height: 0.05, length: 0.012)
+            tooth.materials = [glowMaterial(color)]
+            let t = SCNNode(geometry: tooth)
+            t.position = SCNVector3(cos(a) * 0.18, 0, sin(a) * 0.18)
+            t.eulerAngles = SCNVector3(0, -a, -.pi / 2)
+            n.addChildNode(t)
+        }
+        return n
+    }
+
+    /// An electric arc: a jagged glowing polyline from a to b.
+    static func bolt(from a: SCNVector3, to b: SCNVector3, color: NSColor, jitter: CGFloat = 0.12) -> SCNNode {
+        let n = SCNNode()
+        n.name = "fx:bolt"
+        var prev = a
+        let steps = 6
+        for i in 1...steps {
+            let k = CGFloat(i) / CGFloat(steps)
+            var p = SCNVector3(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k)
+            if i < steps { p.x += CGFloat.random(in: -jitter...jitter); p.y += CGFloat.random(in: -jitter...jitter); p.z += CGFloat.random(in: -jitter...jitter) }
+            n.addChildNode(beam(from: prev, to: p, color: color, radius: 0.012))
+            prev = p
+        }
+        return n
     }
 }

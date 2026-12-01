@@ -181,6 +181,8 @@ extension NineMensMorris {
     }
 
     public func cellStyle(_ cell: Cell) -> CellStyle { .point }
+    /// 3D robot: men are Bastions (walking forts).
+    public func rank(_ cell: Cell) -> Int { 3 }
     public var pieceStyle: PieceStyle { .disc }
     public var lines: [(Cell, Cell)] { Self.edges.map { (Self.cells[$0.0], Self.cells[$0.1]) } }
     /// Men left (on the board plus still in hand).

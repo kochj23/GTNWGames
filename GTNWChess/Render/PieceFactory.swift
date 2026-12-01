@@ -37,6 +37,40 @@ struct FactionPalette {
                                      bodyMetal: 0.75, bodyRough: 0.32)
 
     static func of(_ side: Side) -> FactionPalette { side == .white ? solar : void }
+
+    // Four more factions for the board games' extra seats (ArcadeTheme: AMBER, GREEN, VIOLET, PINK FORCE).
+    static let ember = FactionPalette(body: NSColor(red: 0.42, green: 0.27, blue: 0.10, alpha: 1),
+                                      trim: NSColor(red: 0.95, green: 0.62, blue: 0.12, alpha: 1),
+                                      accent: NSColor(red: 1.0, green: 0.75, blue: 0.0, alpha: 1),
+                                      glow: NSColor(red: 1.0, green: 0.78, blue: 0.1, alpha: 1),
+                                      bodyMetal: 0.8, bodyRough: 0.3)
+    static let verdant = FactionPalette(body: NSColor(red: 0.10, green: 0.30, blue: 0.16, alpha: 1),
+                                        trim: NSColor(red: 0.55, green: 0.85, blue: 0.55, alpha: 1),
+                                        accent: NSColor(red: 0.25, green: 0.95, blue: 0.4, alpha: 1),
+                                        glow: NSColor(red: 0.35, green: 1.0, blue: 0.45, alpha: 1),
+                                        bodyMetal: 0.6, bodyRough: 0.35)
+    static let nebula = FactionPalette(body: NSColor(red: 0.30, green: 0.14, blue: 0.48, alpha: 1),
+                                       trim: NSColor(red: 0.78, green: 0.70, blue: 0.95, alpha: 1),
+                                       accent: NSColor(red: 0.7, green: 0.3, blue: 1.0, alpha: 1),
+                                       glow: NSColor(red: 0.78, green: 0.45, blue: 1.0, alpha: 1),
+                                       bodyMetal: 0.7, bodyRough: 0.25)
+    static let flare = FactionPalette(body: NSColor(red: 0.92, green: 0.86, blue: 0.90, alpha: 1),
+                                      trim: NSColor(red: 0.85, green: 0.25, blue: 0.5, alpha: 1),
+                                      accent: NSColor(red: 1.0, green: 0.3, blue: 0.6, alpha: 1),
+                                      glow: NSColor(red: 1.0, green: 0.4, blue: 0.7, alpha: 1),
+                                      bodyMetal: 0.5, bodyRough: 0.3)
+
+    /// Seat factions: 0 Solar, 1 Void (the chess pair), then Ember, Verdant, Nebula, Flare.
+    static let seats: [FactionPalette] = [solar, void, ember, verdant, nebula, flare]
+    static func seat(_ i: Int) -> FactionPalette { seats[((i % 6) + 6) % 6] }
+
+    /// The board games' seat faction: the seat's body and trim with its lights in the seat's UI colour
+    /// (BLUE FORCE robots glow cyan, RED FORCE red), so the board reads the same as the score chips.
+    static func arcade(_ i: Int, light: NSColor) -> FactionPalette {
+        var p = seat(i)
+        if i % 6 < 2 { p.glow = light; p.accent = light.blended(withFraction: 0.25, of: .white) ?? light }
+        return p
+    }
 }
 
 enum PieceFactory {
@@ -60,13 +94,14 @@ enum PieceFactory {
 
     /// A complete piece node (root name "piece:<kind>:<side>").
     static func make(_ kind: PieceKind, _ side: Side) -> SCNNode {
-        let pal = FactionPalette.of(side)
-        let body = material(pal.body, metal: pal.bodyMetal, rough: pal.bodyRough)
-        let trim = material(pal.trim, metal: 0.9, rough: 0.2)
-        let accent = material(pal.accent, metal: 0.3, rough: 0.35, emission: pal.accent.withAlphaComponent(0.35))
-        let glow = material(pal.glow, metal: 0, rough: 1, emission: pal.glow)
+        make(kind, palette: FactionPalette.of(side), name: "piece:\(kind.name):\(side.name)", flaredCrest: side == .white)
+    }
+
+    /// Any faction (board-game seats). `flaredCrest` picks the Solar-style queen crest.
+    static func make(_ kind: PieceKind, palette pal: FactionPalette, name: String, flaredCrest: Bool) -> SCNNode {
+        let (body, trim, accent, glow) = factionMaterials(pal)
         let root = SCNNode()
-        root.name = "piece:\(kind.name):\(side.name)"
+        root.name = name
         let model = SCNNode()
         model.name = "model"
         root.addChildNode(model)
@@ -81,12 +116,29 @@ enum PieceFactory {
         case .knight: buildVaulter(model, body, trim, accent, glow)
         case .bishop: buildOracle(model, body, trim, accent, glow)
         case .rook: buildBastion(model, body, trim, accent, glow)
-        case .queen: buildQueen(model, body, trim, accent, glow, side: side)
+        case .queen: buildQueen(model, body, trim, accent, glow, side: flaredCrest ? .white : .black)
         case .king: buildRegent(model, body, trim, accent, glow)
         }
         model.enumerateHierarchy { n, _ in n.castsShadow = true }
         addIdle(kind, model)
         return root
+    }
+
+    // ponytail: main-thread only (scene building); one material set per faction, shared by every robot of it.
+    // A battle gives its two fighters private copies (MetalFX.isolate) before animating their uniforms.
+    nonisolated(unsafe) private static var materialCache: [String: (SCNMaterial, SCNMaterial, SCNMaterial, SCNMaterial)] = [:]
+
+    static func factionMaterials(_ pal: FactionPalette) -> (SCNMaterial, SCNMaterial, SCNMaterial, SCNMaterial) {
+        let key = "\(pal.body)|\(pal.trim)|\(pal.accent)|\(pal.glow)|\(pal.bodyMetal)|\(pal.bodyRough)|\(RenderQuality.live.shaderEffects)"
+        if let m = materialCache[key] { return m }
+        let body = material(pal.body, metal: pal.bodyMetal, rough: pal.bodyRough)
+        let trim = material(pal.trim, metal: 0.9, rough: 0.2)
+        let accent = material(pal.accent, metal: 0.3, rough: 0.35, emission: pal.accent.withAlphaComponent(0.35))
+        let glow = material(pal.glow, metal: 0, rough: 1, emission: pal.glow)
+        MetalFX.prepareRobot([body, trim, accent], glow: glow)
+        let set = (body, trim, accent, glow)
+        materialCache[key] = set
+        return set
     }
 
     static func height(_ kind: PieceKind) -> CGFloat { [0.75, 1.05, 1.3, 1.0, 1.45, 1.55][kind.rawValue] }

@@ -47,6 +47,17 @@ final class ArcadeController: ObservableObject {
     @Published private(set) var lanStatus: String?
     @Published private(set) var lanCode: String?
     @Published var commentaryOn = true
+    /// A move (and any battle) is animating on the 3D board: input waits, AI and LAN moves queue until it ends.
+    @Published private(set) var animating = false
+    /// Set by the 3D board when it's on screen: every played move then locks input until it calls
+    /// `animationFinished()` (a watchdog unlocks after `animationWatchdog` seconds in case the view goes away).
+    var animatesMoves = false
+    var animationWatchdog: Double = 45
+    /// Asks the board to skip the running animation (wired by the 3D board).
+    var onSkipAnimation: (() -> Void)?
+    private var animationToken = 0
+    private var pendingAI: (token: Int, index: Int)?
+    private var pendingLAN: [LANMessage] = []
 
     let outbox: PlayOutbox?
     let ai: NovaAI
@@ -91,8 +102,8 @@ final class ArcadeController: ObservableObject {
     var players: Int { game.playerCount }
     var isLAN: Bool { seats.contains(.remote) }
     var currentSeatControl: SeatControl { seats[game.current] }
-    var canHumanMove: Bool { !game.isOver && !thinking && currentSeatControl == .human }
-    var canUndo: Bool { !isLAN && !game.history.isEmpty && seats.contains(.human) && !thinking }
+    var canHumanMove: Bool { !game.isOver && !thinking && !animating && currentSeatControl == .human }
+    var canUndo: Bool { !isLAN && !game.history.isEmpty && seats.contains(.human) && !thinking && !animating }
     /// Whose eyes the board is drawn through (hidden information): the only local human, else everything.
     var viewer: Int? { seats.filter { $0 == .human }.count == 1 ? perspective : nil }
     /// Non-board actions the human can take now (PASS, END ATTACKS…), as indices into `shapes`.
@@ -127,7 +138,10 @@ final class ArcadeController: ObservableObject {
 
     func newGame(_ kind: BoardGameKind, players: Int, seats newSeats: [SeatControl]) {
         endLAN()
-        start(kind, players: players, seats: newSeats)
+        var seats = newSeats
+        // Blackjack's seat 1 is the house: it only ever has the dealer's forced move, so a machine always deals.
+        if kind == .blackjack, seats.count > 1 { seats[1] = .ai(level: 3) }
+        start(kind, players: players, seats: seats)
     }
 
     private func start(_ kind: BoardGameKind, players: Int, seats newSeats: [SeatControl], moves: [Int] = [],
@@ -140,6 +154,7 @@ final class ArcadeController: ObservableObject {
         selected = nil
         lastMove = nil
         thinking = false
+        resetAnimationLock()
         feed = [ArcadeFeedItem(kind: .system, text: ArcadeTheme.greeting),
                 ArcadeFeedItem(kind: .system, text: "\(kind.title.uppercased()): \(kind.blurb)")]
         beginRecording()
@@ -182,10 +197,50 @@ final class ArcadeController: ObservableObject {
         selected = nil
         lastMove = nil
         thinking = false
+        resetAnimationLock()
         say(.system, "Took back to move \(h.count + 1).")
         record("undo", ["ply": h.count])
         scheduleAI()
     }
+
+    // MARK: - Animation lock
+
+    private func lockForAnimation() {
+        animating = true
+        animationToken += 1
+        let t = animationToken, wait = animationWatchdog
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
+            guard let self, self.animating, self.animationToken == t else { return }
+            self.log.error("arcade animation watchdog fired")
+            self.animationFinished()
+        }
+    }
+
+    private func resetAnimationLock() {
+        animating = false
+        animationToken += 1
+        pendingAI = nil
+        pendingLAN = []
+    }
+
+    /// The board finished animating the last move (and its battles): unlock, then play anything that queued.
+    func animationFinished() {
+        guard animating else { return }
+        animating = false
+        animationToken += 1
+        if let p = pendingAI {
+            pendingAI = nil
+            if p.token == generation { play(p.index, local: true); return }
+        }
+        if !pendingLAN.isEmpty {
+            let m = pendingLAN.removeFirst()
+            handleLAN(m)
+        }
+    }
+
+    /// Skip the running move animation / battle (click, Space or Esc on the board).
+    func skipAnimation() { if animating { onSkipAnimation?() } }
 
     // MARK: - Turns
 
@@ -196,7 +251,7 @@ final class ArcadeController: ObservableObject {
         guard let shape, game.play(index: index) else { return }
         selected = nil
         lastMove = shape
-        SoundPlayer.shared.play(shape.isCapture ? .capture : .move)
+        if animatesMoves { lockForAnimation() } else { SoundPlayer.shared.play(shape.isCapture ? .capture : .move) }
         say(.move, "\(ply + 1). \(seatNames[seat]): \(shape.text)")
         record("move", ["ply": ply + 1, "seat": seat, "seatName": seatNames[seat], "move": shape.text, "index": index,
                         "by": seats[seat].label])
@@ -219,7 +274,8 @@ final class ArcadeController: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self, token == self.generation else { return }
                 self.thinking = false
-                if let i { self.play(i, local: true) }
+                guard let i else { return }
+                if self.animating { self.pendingAI = (token, i) } else { self.play(i, local: true) }
             }
         }
     }
@@ -395,6 +451,7 @@ final class ArcadeController: ObservableObject {
             lanStatus = "Playing \(hostName) over LAN"
             say(.system, "Joined \(hostName)'s \(kind.title). You are \(seatNames[1 - hs]).")
         case .bgMove(let ply, let index):
+            if animating { pendingLAN.append(m); return }
             guard isLAN, currentSeatControl == .remote, ply == game.history.count, shapes.indices.contains(index) else {
                 lan.send(.reject(reason: "illegal or out-of-turn move", ply: game.history.count)); return
             }

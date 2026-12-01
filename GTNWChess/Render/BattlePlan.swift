@@ -23,9 +23,43 @@ enum AttackStyle: String, CaseIterable, Codable, Sendable {
     case satelliteStrike
     /// Regent: a gravity well pulls the victim off its feet and compresses it.
     case gravityCrush
+    // Board-game attacks (the arcade's own repertoire, so its battles aren't the chess ones).
+    /// Spins up a circular saw blade, charges and carves through the victim.
+    case sawCharge
+    /// A rack of homing micro-missiles corkscrews in from above.
+    case missileSwarm
+    /// Charges a rail and fires one hypersonic slug: a white line and a shockwave.
+    case railgun
+    /// A cone of fire hosed over the victim until it glows.
+    case flamethrower
+    /// Fires a harpoon, reels the victim in and smashes it.
+    case harpoonYank
+    /// Releases a cloud of tiny kamikaze drones.
+    case droneSwarm
 
     static func of(_ k: PieceKind) -> AttackStyle { allCases[k.rawValue] }
-    var isRanged: Bool { self == .prismBeam || self == .cannonSalvo || self == .satelliteStrike || self == .gravityCrush }
+    var isRanged: Bool { ![.sparkRam, .vaultSlam, .sawCharge, .harpoonYank].contains(self) }
+    /// The six attacks only the board games use.
+    static let arcade: [AttackStyle] = [.sawCharge, .missileSwarm, .railgun, .flamethrower, .harpoonYank, .droneSwarm]
+}
+
+/// Extra kill-moment gore layered on top of the defeat at Carnage Brutal/Maximum (Tame stays clean). Robot gore
+/// only: hydraulics, oil, sparks, fire and parts.
+enum GoreStyle: String, CaseIterable, Codable, Sendable {
+    /// Ripped in half: the torso splits and the halves and limbs cartwheel away.
+    case tornApart
+    /// The head pops off, bounces and rolls across the board, eye still flickering.
+    case headRoll
+    /// A severed hydraulic line: a fountain of red fluid and a spreading oil pool that stays.
+    case oilGeyser
+    /// The fuel cell ruptures: a fireball, then a burning, smoking hulk that leaves a scorch mark.
+    case burningWreck
+    /// Overheats and melts: burns away from the edges into a glowing slag puddle.
+    case meltdown
+    /// Detonates into a storm of hot shrapnel that sticks in the board.
+    case shrapnelStorm
+    /// Short-circuits: arcs crawl over it, it convulses, then blows its capacitors.
+    case shortCircuit
 }
 
 enum DefeatStyle: String, CaseIterable, Codable, Sendable {
@@ -69,6 +103,8 @@ struct BattlePlan: Equatable, Sendable {
     /// A pair-specific accent hue shift (0...1) for the effects.
     var hueShift: Double
     var cameraSide: Double
+    /// Extra carnage (Brutal/Maximum only).
+    var gore: GoreStyle = .tornApart
 
     var total: Double { approach + react + strike + fall + settle }
 
@@ -89,7 +125,39 @@ struct BattlePlan: Equatable, Sendable {
         return BattlePlan(attacker: attacker, victim: victim, attack: attack, reaction: reaction,
                           defeat: DefeatStyle.of(victim), flourish: flourish,
                           approach: approach, react: 0.35 + 0.05 * Double((a * 3 + v) % 4), strike: strike, fall: fall,
-                          settle: 0.45, hueShift: Double((a * 6 + v) * 7 % 36) / 36, cameraSide: (a + v) % 2 == 0 ? 1 : -1)
+                          settle: 0.45, hueShift: Double((a * 6 + v) * 7 % 36) / 36, cameraSide: (a + v) % 2 == 0 ? 1 : -1,
+                          gore: GoreStyle.allCases[(a * 3 + v * 2) % GoreStyle.allCases.count])
+    }
+
+    /// A board-game battle: the same choreography, with each game's own pair of signature attacks (alternating with
+    /// the attacker's chess signature as the game goes on, chosen by `salt`, e.g. the ply) and varied gore.
+    static func arcade(_ game: BoardGameKind?, attackerRank: Int, victimRank: Int, salt: Int) -> BattlePlan {
+        let a = PieceKind(rawValue: min(5, max(0, attackerRank))) ?? .pawn
+        let v = PieceKind(rawValue: min(5, max(0, victimRank))) ?? .pawn
+        var p = make(attacker: a, victim: v)
+        let pool = arcadeAttacks(game) + [AttackStyle.of(a)]
+        p.attack = pool[abs(salt) % pool.count]
+        p.approach = p.attack.isRanged ? 0.35 : 0.6
+        p.strike = max(p.strike, [AttackStyle.missileSwarm, .droneSwarm, .flamethrower].contains(p.attack) ? 1.0 : 0.8)
+        p.gore = GoreStyle.allCases[abs(salt &* 5 &+ a.rawValue &+ v.rawValue * 3) % GoreStyle.allCases.count]
+        p.hueShift = Double(abs(salt) % 36) / 36
+        return p
+    }
+
+    /// Each game's two signature attacks.
+    static func arcadeAttacks(_ game: BoardGameKind?) -> [AttackStyle] {
+        switch game?.rawValue ?? "" {
+        case "checkers": return [.sawCharge, .harpoonYank]
+        case "reversi": return [.droneSwarm, .railgun]
+        case "chineseCheckers": return [.harpoonYank, .missileSwarm]
+        case "nineMensMorris": return [.flamethrower, .sawCharge]
+        case "go": return [.railgun, .droneSwarm]
+        case "gomoku", "hex": return [.railgun, .flamethrower]
+        case "backgammon": return [.harpoonYank, .sawCharge]
+        case "conquest": return [.missileSwarm, .flamethrower]
+        case "battleship": return [.missileSwarm, .railgun]
+        default: return [.sawCharge, .missileSwarm, .railgun, .flamethrower, .harpoonYank, .droneSwarm]
+        }
     }
 
     static var all: [BattlePlan] {

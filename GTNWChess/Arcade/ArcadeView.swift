@@ -35,6 +35,10 @@ struct ArcadeView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             if c.feed.isEmpty { c.newGame(kind, players: players, seats: seats) }
+            // QA / screenshots: `--arcade-watch` seats AI on every side so the table plays itself.
+            if CommandLine.arguments.contains("--arcade-watch") {
+                c.newGame(c.kind, players: c.players, seats: Array(repeating: .ai(level: 1), count: c.players))
+            }
             kind = c.kind; players = c.players; seats = c.seats.map { $0 == .remote ? .human : $0 }
         }
     }

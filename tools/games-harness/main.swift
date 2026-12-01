@@ -189,7 +189,9 @@ for kind in BoardGameKind.allCases {
 
 for (name, t) in [("Gomoku", testGomoku), ("Hex", testHex), ("DotsAndBoxes", testDotsAndBoxes),
                   ("NineMensMorris", testNineMensMorris), ("Mancala", testMancala), ("Backgammon", testBackgammon),
-                  ("Go", testGo), ("Battleship", testBattleship), ("Conquest", testConquest)] {
+                  ("Go", testGo), ("Battleship", testBattleship), ("Conquest", testConquest),
+                  ("Blackjack", testBlackjack), ("Poker", testPoker), ("TicTacToe", testTicTacToe),
+                  ("Hearts", testHearts), ("GinRummy", testGinRummy), ("Bridge", testBridge)] {
     print("\(name):"); t()
 }
 

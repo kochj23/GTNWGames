@@ -31,12 +31,13 @@ struct SettingsView: View {
 }
 
 struct GraphicsSettings: View {
-    @AppStorage(Prefs.antialias) private var antialias = true
-    @AppStorage(Prefs.shadows) private var shadows = true
+    @AppStorage(RenderQuality.key) private var quality = RenderQuality.defaultLevel.rawValue
     var body: some View {
         Form {
-            Toggle("Anti-aliasing (4× MSAA)", isOn: $antialias)
-            Toggle("Soft shadows", isOn: $shadows)
+            Picker("Quality", selection: $quality) {
+                ForEach(RenderQuality.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+            }.accessibilityIdentifier("qualityPicker")
+            Text((RenderQuality(rawValue: quality) ?? .defaultLevel).detail).font(.caption).foregroundStyle(.secondary)
             Text("View › 2D Board (⌘2) switches to a flat study board; ⌘3 returns to 3D. Drag to orbit the 3D camera, scroll to zoom.")
                 .font(.caption).foregroundStyle(.secondary)
         }.formStyle(.grouped)

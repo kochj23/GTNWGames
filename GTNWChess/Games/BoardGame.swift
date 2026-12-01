@@ -113,6 +113,12 @@ public protocol BoardGame: Sendable {
     func score(of player: PlayerIndex) -> Int
     /// Extra state for the status line ("ROLL 3·5", "REMOVE A PIECE"). Default none.
     var statusNote: String? { get }
+    /// A playing card in this cell as `viewer` sees it: "A♠", "10♥", "Q♦", or "??" face down. nil = not a card.
+    /// The renderer draws a card (on top of any piece) when non-nil. Default none.
+    func card(_ cell: Cell, viewer: PlayerIndex?) -> String?
+    /// Which robot a piece is, for 3D models and capture battles: 0 basic (Drone) … 5 leader (Regent), the chess
+    /// PieceKind order pawn, knight, bishop, rook, queen, king. Default 0 (a checkers man, a Go stone).
+    func rank(_ cell: Cell) -> Int
 }
 
 public extension BoardGame {
@@ -128,6 +134,8 @@ public extension BoardGame {
     func label(_ cell: Cell) -> String? { nil }
     func score(of player: PlayerIndex) -> Int { pieces(of: player) }
     var statusNote: String? { nil }
+    func card(_ cell: Cell, viewer: PlayerIndex?) -> String? { nil }
+    func rank(_ cell: Cell) -> Int { 0 }
 }
 
 /// A two-player zero-sum game that can be driven by the built-in alpha-beta AI.
@@ -277,7 +285,7 @@ public extension HeuristicGame {
 /// The games the Board Games window offers. Chess keeps its own engine and window.
 public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case checkers, reversi, connectFour, chineseCheckers, gomoku, hex, dotsAndBoxes, nineMensMorris, mancala,
-         backgammon, go, battleship, conquest
+         backgammon, go, battleship, conquest, blackjack, poker, ticTacToe, hearts, ginRummy, bridge
     public var id: String { rawValue }
 
     public var title: String {
@@ -295,6 +303,12 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .go: return "Go 9×9"
         case .battleship: return "Battleship"
         case .conquest: return "Global Conquest"
+        case .blackjack: return "Black Jack"
+        case .poker: return "Poker"
+        case .ticTacToe: return "Tic-Tac-Toe"
+        case .hearts: return "Hearts"
+        case .ginRummy: return "Gin Rummy"
+        case .bridge: return "Bridge"
         }
     }
 
@@ -313,6 +327,12 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .go: return "Place stones on the intersections to surround territory; a group with no liberties is captured, and stones plus surrounded points win, with White (RED FORCE) getting 7.5 komi."
         case .battleship: return "Your fleet is hidden on the left ocean, theirs on the right. Take turns firing at a square; sink every enemy ship first."
         case .conquest: return "Reinforce, roll dice to attack neighbouring sectors, then fortify; hold a whole theatre for bonus armies. Conquer every sector to win."
+        case .blackjack: return "Bet 10–100, then hit or stand to get closer to 21 than the dealer without going over; double on any two cards, split a pair once, blackjack pays 3:2, and the dealer stands on soft 17. Finish ten hands above 1,000 chips to win."
+        case .poker: return "Texas Hold'em: two hidden cards each and five shared on the table. Bet, call, raise or fold through four rounds, and the best five-card hand takes the pot. Blinds rise every 10 hands; the last player with chips wins."
+        case .ticTacToe: return "Take turns marking a square on the 3×3 grid; three in a row, across, down or diagonally, wins. A full board is a draw. (Try Nova against Nova.)"
+        case .hearts: return "Pass three cards, then follow suit and try to duck tricks: each heart is a point and the Q♠ is 13 — unless you take them all and shoot the moon. When someone reaches 100, the LOWEST score wins."
+        case .ginRummy: return "Draw from the stock or the discard pile, then discard; build sets and runs, and knock when your unmatched deadwood is 10 or less (0 is gin, +25). The lower deadwood scores the difference; first to 100 wins."
+        case .bridge: return "Bid with your partner across the table (BLUE + AMBER vs RED + GREEN) for a contract, then the declarer plays both hands — dummy face up — to make the tricks promised. Four Chicago deals; the partnership with more points wins."
         }
     }
 
@@ -332,6 +352,12 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .go: return 30          // komi alone is 7.5: the gauge must not open at DEFCON 1
         case .battleship: return 8
         case .conquest: return 10
+        case .blackjack: return 200
+        case .poker: return 500
+        case .ticTacToe: return 3
+        case .hearts: return 30
+        case .ginRummy: return 50
+        case .bridge: return 400
         }
     }
 
@@ -348,17 +374,23 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .go: return "points"
         case .battleship: return "ships sunk"
         case .conquest: return "sectors"
+        case .blackjack, .poker: return "chips"
+        case .ticTacToe: return "marks"
+        case .hearts: return "points (low wins)"
+        case .ginRummy, .bridge: return "points"
         }
     }
 
     /// Captures happen every few moves (wargames, Go): Nova comments on only some of them.
-    public var capturesAreRoutine: Bool { [.go, .backgammon, .battleship, .conquest, .dotsAndBoxes, .mancala].contains(self) }
+    public var capturesAreRoutine: Bool { [.go, .backgammon, .battleship, .conquest, .dotsAndBoxes, .mancala, .poker, .blackjack].contains(self) }
 
     /// Seat counts this game supports.
     public var playerOptions: [Int] {
         switch self {
         case .chineseCheckers: return [2, 3, 4, 6]
         case .conquest: return [2, 3, 4]
+        case .poker: return [2, 3, 4, 5, 6]
+        case .hearts, .bridge: return [4]
         default: return [2]
         }
     }
@@ -385,6 +417,12 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .go: return AnyBoardGame(Go(), kind: self)
         case .battleship: return AnyBoardGame(Battleship(seed: seed), kind: self)
         case .conquest: return AnyBoardGame(Conquest(players: playerOptions.contains(players) ? players : 2, seed: seed), kind: self)
+        case .blackjack: return AnyBoardGame(Blackjack(seed: seed), kind: self)
+        case .poker: return AnyBoardGame(Poker(players: playerOptions.contains(players) ? players : 2, seed: seed), kind: self)
+        case .ticTacToe: return AnyBoardGame(TicTacToe(), kind: self)
+        case .hearts: return AnyBoardGame(Hearts(seed: seed), kind: self)
+        case .ginRummy: return AnyBoardGame(GinRummy(seed: seed), kind: self)
+        case .bridge: return AnyBoardGame(Bridge(seed: seed), kind: self)
         }
     }
 
@@ -402,7 +440,9 @@ public enum BoardGameKind: String, CaseIterable, Codable, Sendable, Identifiable
         case .nineMensMorris: return ([2, 3, 5, 6][l], blunder)
         case .mancala: return ([2, 5, 9, 12][l], blunder)
         // Custom AIs (customAI(level:)) ignore the depth.
-        case .gomoku, .hex, .dotsAndBoxes, .backgammon, .go, .battleship, .conquest: return (1, blunder)
+        case .gomoku, .hex, .dotsAndBoxes, .backgammon, .go, .battleship, .conquest, .blackjack, .poker, .ticTacToe,
+             .hearts, .ginRummy, .bridge:
+            return (1, blunder)
         }
     }
 }
@@ -432,6 +472,8 @@ public struct AnyBoardGame: Sendable {
     public func label(_ c: Cell) -> String? { base.label(c) }
     public func score(of p: PlayerIndex) -> Int { base.score(of: p) }
     public var statusNote: String? { base.statusNote }
+    public func card(_ c: Cell, viewer: PlayerIndex?) -> String? { base.card(c, viewer: viewer) }
+    public func rank(_ c: Cell) -> Int { base.rank(c) }
     public func point(_ c: Cell) -> (x: Double, y: Double) { base.point(c) }
     public func marker(_ c: Cell) -> String? { base.marker(c) }
     public func pieces(of p: PlayerIndex) -> Int { base.pieces(of: p) }

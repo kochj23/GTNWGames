@@ -145,4 +145,6 @@ extension Checkers {
         MoveShape(path: m.path, text: m.path.map(Board8.square).joined(separator: m.isJump ? "x" : "-"), isCapture: m.isJump)
     }
     public func marker(_ c: Cell) -> String? { pieceInfo(c)?.king == true ? "K" : nil }
+    /// 3D robot: a man is a Drone, a king a Regent.
+    public func rank(_ c: Cell) -> Int { pieceInfo(c)?.king == true ? 5 : 0 }
 }

@@ -13,6 +13,7 @@ final class ChessSCNView: SCNView {
     var onSquare: (Square) -> Void = { _ in }
     var onSkip: () -> Void = {}
     var isBattling: () -> Bool = { false }
+    var appliedQuality: RenderQuality?
     weak var board: BoardScene?
     private var dragStart: NSPoint?
     private var dragged = false
@@ -56,8 +57,7 @@ final class ChessSCNView: SCNView {
 
 struct Board3DView: NSViewRepresentable {
     @ObservedObject var controller: GameController
-    @AppStorage(Prefs.antialias) private var antialias = true
-    @AppStorage(Prefs.shadows) private var shadows = true
+    @AppStorage(RenderQuality.key) private var quality = RenderQuality.defaultLevel.rawValue
 
     func makeNSView(context: Context) -> ChessSCNView {
         let v = ChessSCNView(frame: .zero, options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue])
@@ -65,9 +65,6 @@ struct Board3DView: NSViewRepresentable {
         v.pointOfView = controller.scene.cameraNode
         v.board = controller.scene
         v.backgroundColor = .black
-        v.rendersContinuously = true
-        v.preferredFramesPerSecond = 60
-        v.isJitteringEnabled = false
         v.onSquare = { [weak controller] s in controller?.tap(s) }
         v.onSkip = { [weak controller] in controller?.skipAnimation() }
         v.isBattling = { [weak controller] in controller?.scene.battleActive ?? false }
@@ -79,9 +76,12 @@ struct Board3DView: NSViewRepresentable {
 
     func updateNSView(_ v: ChessSCNView, context: Context) { apply(v) }
 
+    /// Quality (Settings ▸ Graphics) drives MSAA, frame rate, SSAO, shadows and post effects; see RenderQuality.
     private func apply(_ v: ChessSCNView) {
-        v.antialiasingMode = antialias ? .multisampling4X : .none
-        v.scene?.rootNode.childNode(withName: "key", recursively: false)?.light?.castsShadow = shadows
+        let q = RenderQuality(rawValue: quality) ?? .defaultLevel
+        guard v.appliedQuality != q else { return }
+        v.appliedQuality = q
+        controller.scene.attach(v, quality: q)
     }
 }
 

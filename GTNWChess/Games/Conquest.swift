@@ -251,6 +251,11 @@ public struct Conquest: HeuristicGame {
     public func occupant(_ cell: Cell) -> PlayerIndex? { Self.cellIndex[cell].map { owner[$0] } }
     public func stack(_ cell: Cell) -> Int { Self.cellIndex[cell].map { armies[$0] } ?? 0 }
     public func marker(_ cell: Cell) -> String? { Self.cellIndex[cell].map { "\(armies[$0])" } }
+    /// 3D robot by army size: a lone Drone garrison up to a Regent at 13+ armies.
+    public func rank(_ cell: Cell) -> Int {
+        let n = stack(cell)
+        return n >= 13 ? 5 : n >= 9 ? 4 : n >= 6 ? 3 : n >= 4 ? 2 : n >= 2 ? 1 : 0
+    }
     public func label(_ cell: Cell) -> String? { Self.cellIndex[cell].map { Self.names[$0] } }
     public func cellStyle(_ cell: Cell) -> CellStyle { .node }
     public var pieceStyle: PieceStyle { .disc }

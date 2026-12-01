@@ -27,30 +27,40 @@ final class BoardScene {
     var cameraDistance: CGFloat = 11.5
     var playSound: (SFX) -> Void = { SoundPlayer.shared.play($0) }
 
-    /// The battle in progress, if any.
-    private(set) var battle: ActiveBattle?
-    var battleActive: Bool { battle != nil }
-
-    // ponytail: only touched on the main thread (SceneKit callbacks hop to main before use).
-    final class ActiveBattle: @unchecked Sendable {
-        let plan: BattlePlan
-        let attacker: SCNNode
-        let victim: SCNNode
-        let victimKeeps: Bool
-        let target: SCNVector3
-        let attackerYaw: CGFloat
-        var fx: [SCNNode] = []
-        var completion: (() -> Void)?
-        var carnage = 0
-        let driver = SCNNode()
-        init(plan: BattlePlan, attacker: SCNNode, victim: SCNNode, victimKeeps: Bool, target: SCNVector3, attackerYaw: CGFloat) {
-            self.plan = plan; self.attacker = attacker; self.victim = victim; self.victimKeeps = victimKeeps
-            self.target = target; self.attackerYaw = attackerYaw
-        }
-    }
+    /// The capture-battle machinery (shared with the Board Games window).
+    private(set) var stage: BattleStage!
+    var battleActive: Bool { stage.isActive }
+    /// The full-screen Metal pass, when the view has one (Ultra).
+    private(set) var post: PostFX?
 
     init() {
         build()
+        stage = BattleStage(scene: scene, shakeNodes: [boardNode, piecesNode, scarsNode], scars: scarsNode,
+                            playSound: { [weak self] in self?.playSound($0) })
+        stage.moveCamera = { [weak self] p, t, d in self?.moveCamera(to: p, lookAt: t, duration: d) }
+        stage.restoreCamera = { [weak self] in self?.placeCamera(animated: true, duration: 0.45) }
+        stage.camera = cameraNode.camera
+    }
+
+    /// Hooks a view up to the scene at the current quality: frame rate, MSAA, camera post-processing, shadows, the
+    /// post-process technique, and shader pre-compilation (so the first battle doesn't hitch).
+    func attach(_ view: SCNView, quality q: RenderQuality = .current) {
+        q.configure(view)
+        if let cam = cameraNode.camera {
+            q.configure(cam, arcade: false)
+            cam.bloomIntensity = 0.6; cam.bloomThreshold = 0.8; cam.bloomBlurRadius = 6
+        }
+        if let key = scene.rootNode.childNode(withName: "key", recursively: false)?.light { q.configure(shadow: key) }
+        stage.quality = q
+        post = q.postProcess ? PostFX(scanlines: false) : nil
+        post?.renderer = view
+        view.technique = post?.technique
+        stage.post = post
+        // Idle boards render on demand (SceneKit still redraws while actions and particles run); battles force it.
+        view.rendersContinuously = false
+        stage.onActivity = { [weak view] on in view?.rendersContinuously = on }
+        let samples = PieceKind.allCases.flatMap { k in [Side.white, .black].map { PieceFactory.make(k, $0) } }
+        view.prepare(samples + [scene.rootNode], completionHandler: nil)
     }
 
     // MARK: - Geometry helpers
@@ -65,8 +75,8 @@ final class BoardScene {
 
     private func build() {
         scene.background.contents = Self.starfield()
-        scene.lightingEnvironment.contents = NSColor(red: 0.18, green: 0.16, blue: 0.26, alpha: 1)
-        scene.lightingEnvironment.intensity = 1.2
+        scene.lightingEnvironment.contents = MetalFX.environmentMap() ?? NSColor(red: 0.18, green: 0.16, blue: 0.26, alpha: 1)
+        scene.lightingEnvironment.intensity = 1.1
         scene.rootNode.addChildNode(boardNode)
         scene.rootNode.addChildNode(piecesNode)
         scene.rootNode.addChildNode(scarsNode)
@@ -121,6 +131,7 @@ final class BoardScene {
 
             let ov = SCNPlane(width: 0.96, height: 0.96)
             ov.materials = [Effects.glowMaterial(.clear)]
+            MetalFX.hologram(ov.materials[0])
             let o = SCNNode(geometry: ov)
             o.eulerAngles.x = -.pi / 2
             o.position = Self.point(s, y: 0.004)
@@ -248,7 +259,7 @@ final class BoardScene {
 
     /// Makes the scene match `position` (used at load, undo, and after every move as a safety net).
     func sync(_ position: Position) {
-        guard battle == nil else { return }
+        guard !stage.isActive else { return }
         if (0..<64).filter({ position.piece(at: $0) != nil }).count == 32 {   // full set = new game or undone to start
             scarsNode.childNodes.forEach { $0.removeFromParentNode() }
         }
@@ -433,451 +444,11 @@ final class BoardScene {
 
     func runBattle(_ plan: BattlePlan, attacker: SCNNode, victim: SCNNode, from: Square, to: Square, attackerSide: Side,
                    victimKeeps: Bool, prefs: AnimationPrefs, returnHome: Bool = false, completion: @escaping () -> Void) {
-        let k = 1 / max(0.1, prefs.speed)
-        let A0 = attacker.position, V = Self.point(to)
-        let dx = V.x - A0.x, dz = V.z - A0.z
-        let dist = max(0.001, sqrt(dx * dx + dz * dz))
-        let dir = SCNVector3(dx / dist, 0, dz / dist)
-        let yaw = atan2(dir.x, dir.z)
-        let home = returnHome ? A0 : V
-        let b = ActiveBattle(plan: plan, attacker: attacker, victim: victim, victimKeeps: victimKeeps, target: home,
-                             attackerYaw: Self.baseYaw(attackerSide))
-        b.completion = completion
-        b.carnage = prefs.carnage
-        battle = b
-        scene.rootNode.addChildNode(b.driver)
-        let pal = FactionPalette.of(attackerSide), vpal = FactionPalette.of(attackerSide.opposite)
-        let fxColor = Effects.color(pal.glow, hueShift: plan.hueShift)
-
-        // Camera.
-        if prefs.cinematicCamera {
-            let mid = SCNVector3((A0.x + V.x) / 2, 0.4, (A0.z + V.z) / 2)
-            let side = SCNVector3(-dir.z * CGFloat(plan.cameraSide), 0, dir.x * CGFloat(plan.cameraSide))
-            let span = max(3.2, dist * 0.9 + 2.2)
-            moveCamera(to: SCNVector3(mid.x + side.x * span - dir.x * 1.2, 2.3 + dist * 0.15, mid.z + side.z * span - dir.z * 1.2),
-                       lookAt: mid, duration: 0.5 * k)
-        }
-
-        // Face off.
-        attacker.runAction(.rotateTo(x: 0, y: yaw, z: 0, duration: 0.25 * k, usesShortestUnitArc: true), forKey: "battle-turn")
-        victim.runAction(.rotateTo(x: 0, y: yaw + .pi, z: 0, duration: 0.25 * k, usesShortestUnitArc: true), forKey: "battle-turn")
-
-        let melee = !plan.attack.isRanged
-        let standOff = melee ? SCNVector3(V.x - dir.x * 0.62, 0, V.z - dir.z * 0.62)
-                             : (dist > 3 ? SCNVector3(A0.x + dir.x * (dist - 3), 0, A0.z + dir.z * (dist - 3)) : A0)
-        let tApproach = plan.approach * k, tReact = plan.react * k, tStrike = plan.strike * k
-        let tFall = plan.fall * k, tSettle = plan.settle * k
-
-        // 1. Approach.
-        let approach = SCNAction.move(to: standOff, duration: tApproach)
-        approach.timingMode = .easeInEaseOut
-        attacker.runAction(approach, forKey: "battle")
-        playSound(.whoosh)
-
-        // 2. Reaction (pair-specific).
-        victim.runAction(.sequence([.wait(duration: tApproach), reactionAction(plan.reaction, victim: victim, dir: dir, duration: tReact,
-                                                                                 color: vpal.glow, battle: b, attacker: attacker)]), forKey: "battle")
-
-        // 3. Strike, 4. defeat, 5. settle — driven by the timeline node.
-        let t1 = tApproach + tReact
-        b.driver.runAction(.sequence([
-            .wait(duration: t1),
-            .run { [weak self] _ in DispatchQueue.main.async { self?.strike(b, from: standOff, to: V, dir: dir, color: fxColor, duration: tStrike) } },
-            .wait(duration: tStrike),
-            .run { [weak self] _ in DispatchQueue.main.async { self?.defeat(b, at: V, dir: dir, color: Effects.color(vpal.glow, hueShift: plan.hueShift), duration: tFall) } },
-            .wait(duration: tFall),
-            .run { [weak self] _ in DispatchQueue.main.async { self?.settle(b, duration: tSettle) } },
-            .wait(duration: tSettle + 0.05),
-            .run { [weak self] _ in DispatchQueue.main.async { self?.endBattle() } },
-        ]), forKey: "battle")
-    }
-
-    private func reactionAction(_ r: Reaction, victim: SCNNode, dir: SCNVector3, duration d: Double, color: NSColor,
-                                battle b: ActiveBattle, attacker: SCNNode) -> SCNAction {
-        let model = victim.childNode(withName: "model", recursively: false) ?? victim
-        switch r {
-        case .brace:
-            return .run { _ in model.runAction(.sequence([.scale(to: 0.9, duration: d * 0.4), .scale(to: 1.0, duration: d * 0.6)]), forKey: "battle") }
-        case .sidestep:
-            let side = SCNVector3(-dir.z * 0.25, 0, dir.x * 0.25)
-            return .sequence([.moveBy(x: side.x, y: 0, z: side.z, duration: d * 0.5), .moveBy(x: -side.x, y: 0, z: -side.z, duration: d * 0.5)])
-        case .shieldUp:
-            return .run { [weak self] _ in
-                DispatchQueue.main.async {
-                    let disc = SCNNode(geometry: SCNCylinder(radius: 0.42, height: 0.01))
-                    disc.geometry?.materials = [Effects.glowMaterial(color.withAlphaComponent(0.4))]
-                    disc.eulerAngles.x = .pi / 2
-                    disc.name = "fx:shield"
-                    let holder = SCNNode()
-                    holder.position = SCNVector3(victim.position.x - dir.x * 0.38, 0.55, victim.position.z - dir.z * 0.38)
-                    holder.eulerAngles.y = atan2(dir.x, dir.z)
-                    holder.addChildNode(disc)
-                    holder.name = "fx:shieldHolder"
-                    disc.opacity = 0
-                    disc.runAction(.sequence([.fadeIn(duration: d * 0.5), .wait(duration: d * 0.6), .fadeOut(duration: 0.2), .removeFromParentNode()]))
-                    self?.addFX(holder, to: b)
-                }
-            }
-        case .taunt:
-            let hop = SCNAction.sequence([.moveBy(x: 0, y: 0.18, z: 0, duration: d * 0.25), .moveBy(x: 0, y: -0.18, z: 0, duration: d * 0.25)])
-            return .repeat(hop, count: 2)
-        case .flinch:
-            return .run { _ in model.runAction(.sequence([.rotateBy(x: -0.25, y: 0, z: 0, duration: d * 0.4), .rotateBy(x: 0.25, y: 0, z: 0, duration: d * 0.6)]), forKey: "battle") }
-        case .counterSpark:
-            return .run { [weak self] _ in
-                DispatchQueue.main.async {
-                    let s = SCNNode()
-                    s.position = SCNVector3(attacker.position.x, 0.6, attacker.position.z)
-                    s.addParticleSystem(Effects.burst(color: color, count: 60, speed: 1.2, size: 0.04, life: 0.4))
-                    self?.addFX(s, to: b)
-                    self?.playSound(.click)
-                }
-            }
-        }
-    }
-
-    private func addFX(_ n: SCNNode, to b: ActiveBattle) {
-        guard battle === b else { return }
-        scene.rootNode.addChildNode(n)
-        b.fx.append(n)
-    }
-
-    private func spark(_ b: ActiveBattle, at p: SCNVector3, color: NSColor, count: CGFloat = 160, speed: CGFloat = 2.2) {
-        let n = SCNNode()
-        n.position = p
-        n.addParticleSystem(Effects.burst(color: color, count: count * [1, 1.5, 2.2][b.carnage], speed: speed * [1, 1.15, 1.3][b.carnage]))
-        addFX(n, to: b)
-    }
-
-    private func strike(_ b: ActiveBattle, from S: SCNVector3, to V: SCNVector3, dir: SCNVector3, color: NSColor, duration d: Double) {
-        guard battle === b else { return }
-        let a = b.attacker, victim = b.victim
-        let hit = SCNVector3(V.x, 0.55, V.z)
-        let weaponWorld = a.childNode(withName: "weapon", recursively: true)?.worldPosition ?? SCNVector3(S.x, 0.8, S.z)
-        switch b.plan.attack {
-        case .sparkRam:
-            let lunge = SCNAction.sequence([.moveBy(x: -dir.x * 0.15, y: 0, z: -dir.z * 0.15, duration: d * 0.3),
-                                            .move(to: SCNVector3(V.x - dir.x * 0.3, 0, V.z - dir.z * 0.3), duration: d * 0.2),
-                                            .moveBy(x: -dir.x * 0.1, y: 0, z: -dir.z * 0.1, duration: d * 0.3)])
-            a.runAction(lunge, forKey: "battle")
-            b.driver.runAction(.sequence([.wait(duration: d * 0.5), .run { [weak self] _ in
-                DispatchQueue.main.async { self?.spark(b, at: hit, color: color); self?.playSound(.pop) } }]), forKey: "battle-fx")
-        case .vaultSlam:
-            let land = SCNVector3(V.x - dir.x * 0.32, 0, V.z - dir.z * 0.32)
-            a.runAction(.group([Effects.arc(from: S, to: land, height: 1.6, duration: d * 0.7),
-                                .rotateBy(x: 0, y: 2 * .pi, z: 0, duration: d * 0.7)]), forKey: "battle")
-            playSound(.boing)
-            b.driver.runAction(.sequence([.wait(duration: d * 0.7), .run { [weak self] _ in
-                DispatchQueue.main.async {
-                    guard let self, self.battle === b else { return }
-                    let r = Effects.ring(color)
-                    r.position = SCNVector3(V.x, 0.05, V.z)
-                    r.scale = SCNVector3(0.3, 0.3, 0.3)
-                    r.runAction(.group([.scale(to: 3.2, duration: d * 0.3), .fadeOut(duration: d * 0.3)]))
-                    self.addFX(r, to: b)
-                    self.spark(b, at: hit, color: color, count: 120)
-                    self.playSound(.capture)
-                } }]), forKey: "battle-fx")
-        case .prismBeam:
-            a.childNode(withName: "weapon", recursively: true)?.runAction(.sequence([.scale(to: 1.6, duration: d * 0.25), .scale(to: 1, duration: d * 0.5)]))
-            let beam = Effects.beam(from: weaponWorld, to: hit, color: color, radius: 0.045)
-            beam.opacity = 0
-            beam.runAction(.sequence([.wait(duration: d * 0.2), .fadeIn(duration: d * 0.1), .wait(duration: d * 0.45), .fadeOut(duration: d * 0.25)]))
-            addFX(beam, to: b)
-            playSound(.beam)
-            b.driver.runAction(.sequence([.wait(duration: d * 0.35), .run { [weak self] _ in
-                DispatchQueue.main.async { self?.spark(b, at: hit, color: color, count: 200, speed: 1.6) } }]), forKey: "battle-fx")
-        case .cannonSalvo:
-            a.runAction(.sequence([.moveBy(x: -dir.x * 0.12, y: 0, z: -dir.z * 0.12, duration: d * 0.1),
-                                   .moveBy(x: dir.x * 0.12, y: 0, z: dir.z * 0.12, duration: d * 0.3)]), forKey: "battle")
-            for i in 0..<4 {
-                let delay = d * 0.12 * Double(i)
-                let target = SCNVector3(hit.x + CGFloat(i % 2 == 0 ? 0.12 : -0.12), hit.y, hit.z + CGFloat(i < 2 ? 0.1 : -0.1))
-                b.driver.runAction(.sequence([.wait(duration: delay), .run { [weak self] _ in
-                    DispatchQueue.main.async {
-                        guard let self, self.battle === b else { return }
-                        let shell = Effects.orb(color, radius: 0.06)
-                        shell.position = weaponWorld
-                        let fly = Effects.arc(from: weaponWorld, to: target, height: 0.9, duration: d * 0.45)
-                        shell.runAction(.sequence([fly, .run { [weak self] _ in
-                            DispatchQueue.main.async { self?.spark(b, at: target, color: color, count: 90, speed: 1.8) } },
-                                                   .fadeOut(duration: 0.05)]))
-                        self.addFX(shell, to: b)
-                        self.playSound(.cannon)
-                    } }]), forKey: "battle-fx\(i)")
-            }
-        case .satelliteStrike:
-            for i in 0..<3 {
-                let ang = CGFloat(i) * 2 * .pi / 3
-                let start = SCNVector3(S.x + cos(ang) * 0.32, 0.75, S.z + sin(ang) * 0.32)
-                let flank = SCNVector3(V.x + cos(ang) * 0.7, 0.9, V.z + sin(ang) * 0.7)
-                let orb = Effects.orb(color, radius: 0.06)
-                orb.position = start
-                orb.runAction(.sequence([.move(to: flank, duration: d * 0.45), .move(to: hit, duration: d * 0.2), .fadeOut(duration: 0.05)]))
-                addFX(orb, to: b)
-            }
-            a.childNode(withName: "sats", recursively: true)?.runAction(.sequence([.fadeOut(duration: d * 0.1), .wait(duration: d * 0.8), .fadeIn(duration: d * 0.1)]))
-            playSound(.orbital)
-            b.driver.runAction(.sequence([.wait(duration: d * 0.65), .run { [weak self] _ in
-                DispatchQueue.main.async { self?.spark(b, at: hit, color: color, count: 240, speed: 2.4); self?.playSound(.capture) } }]), forKey: "battle-fx")
-        case .gravityCrush:
-            let well = Effects.ring(NSColor(red: 0.5, green: 0.2, blue: 1, alpha: 1))
-            well.position = SCNVector3(V.x, 0.03, V.z)
-            well.scale = SCNVector3(2.5, 2.5, 2.5)
-            well.runAction(.sequence([.scale(to: 0.6, duration: d * 0.8), .fadeOut(duration: d * 0.2)]))
-            addFX(well, to: b)
-            victim.runAction(.group([.moveBy(x: 0, y: 0.5, z: 0, duration: d * 0.6), .rotateBy(x: 0, y: 3 * .pi, z: 0, duration: d * 0.9),
-                                     .sequence([.wait(duration: d * 0.5), .scale(to: 0.7, duration: d * 0.4)])]), forKey: "battle")
-            playSound(.gravity)
-        }
-    }
-
-    private func defeat(_ b: ActiveBattle, at V: SCNVector3, dir: SCNVector3, color: NSColor, duration d: Double) {
-        guard battle === b else { return }
-        let v = b.victim
-        let center = SCNVector3(V.x, 0.55, V.z)
-        let vanish = SCNAction.sequence([.fadeOut(duration: d * 0.3), .run { n in n.isHidden = true }])
-        carnageImpact(b, at: V, dir: dir, duration: d)
-        switch b.plan.defeat {
-        case .popSparks:
-            v.runAction(.sequence([.scale(to: 1.25, duration: d * 0.15), .group([.scale(to: 0.01, duration: d * 0.15), .fadeOut(duration: d * 0.15)]),
-                                   .run { n in n.isHidden = true }]), forKey: "battle")
-            spark(b, at: center, color: color, count: 220, speed: 2.6)
-            let eye = Effects.orb(color, radius: 0.07)
-            eye.position = center
-            let away = SCNVector3(V.x + dir.x * 1.3 + dir.z * 0.4, 0.08, V.z + dir.z * 1.3 - dir.x * 0.4)
-            eye.runAction(.sequence([Effects.arc(from: center, to: away, height: 0.7, duration: d * 0.5),
-                                     Effects.arc(from: away, to: SCNVector3(away.x + dir.x * 0.4, 0.07, away.z + dir.z * 0.4), height: 0.2, duration: d * 0.25),
-                                     .fadeOut(duration: d * 0.25)]))
-            addFX(eye, to: b)
-            playSound(.pop)
-        case .springLaunch:
-            let off = SCNVector3(V.x + dir.x * 4.5, 3.2, V.z + dir.z * 4.5)
-            v.runAction(.group([Effects.arc(from: v.position, to: off, height: 1.5, duration: d * 0.85),
-                                .rotateBy(x: 4 * .pi, y: 0, z: 2 * .pi, duration: d * 0.85),
-                                .sequence([.wait(duration: d * 0.6), vanish])]), forKey: "battle")
-            playSound(.boing)
-        case .prismShatter:
-            let mat = v.childNode(withName: "weapon", recursively: true)?.geometry?.firstMaterial
-            for i in 0..<14 {
-                let shard = Effects.block(mat, size: 0.05)
-                shard.position = SCNVector3(V.x, 1.1, V.z)
-                let a = CGFloat(i) / 14 * 2 * .pi
-                let to = SCNVector3(V.x + cos(a) * 0.9, 0.03, V.z + sin(a) * 0.9)
-                shard.runAction(.sequence([.group([Effects.arc(from: shard.position, to: to, height: 0.4, duration: d * 0.6),
-                                                   .rotateBy(x: 6, y: 4, z: 2, duration: d * 0.6)]), .fadeOut(duration: d * 0.3)]))
-                addFX(shard, to: b)
-            }
-            if let halo = v.childNode(withName: "halo", recursively: true) {
-                let ring = Effects.ring(color)
-                ring.scale = SCNVector3(0.65, 0.65, 0.65)
-                ring.position = halo.worldPosition
-                let rest = SCNVector3(V.x - dir.z * 0.8, 0.2, V.z + dir.x * 0.8)
-                ring.runAction(.sequence([.group([.move(to: SCNVector3(halo.worldPosition.x, 0.2, halo.worldPosition.z), duration: d * 0.3),
-                                                  .rotateTo(x: .pi / 2, y: 0, z: 0, duration: d * 0.3)]),
-                                          .move(to: rest, duration: d * 0.45), .fadeOut(duration: d * 0.2)]))
-                addFX(ring, to: b)
-                halo.isHidden = true
-            }
-            v.runAction(.sequence([.wait(duration: d * 0.2), vanish]), forKey: "battle")
-            playSound(.shatter)
-        case .blockCollapse:
-            let mat = v.childNode(withName: "shell", recursively: true)?.geometry?.firstMaterial
-            v.runAction(.sequence([.wait(duration: d * 0.08), .run { n in n.isHidden = true }]), forKey: "battle")
-            for i in 0..<12 {
-                let blk = Effects.block(mat, size: 0.16)
-                let gx = CGFloat(i % 3) - 1, gy = CGFloat(i / 3) * 0.17 + 0.25, gz = CGFloat((i / 3) % 2) * 0.2 - 0.1
-                blk.position = SCNVector3(V.x + gx * 0.17, gy, V.z + gz)
-                let to = SCNVector3(V.x + gx * 0.7 + CGFloat(i % 2) * 0.2 - 0.1, 0.08, V.z + gz * 3 + dir.z * 0.3)
-                blk.runAction(.sequence([.wait(duration: Double(i) * 0.02 * d),
-                                         .group([Effects.arc(from: blk.position, to: to, height: 0.25, duration: d * 0.55),
-                                                 .rotateBy(x: CGFloat(i % 3), y: 1, z: CGFloat(i % 2), duration: d * 0.55)]),
-                                         .fadeOut(duration: d * 0.3)]))
-                addFX(blk, to: b)
-            }
-            playSound(.crumble)
-        case .stardustSpiral:
-            let dust = SCNNode()
-            dust.position = SCNVector3(V.x, 0.6, V.z)
-            dust.addParticleSystem(Effects.stardust(color: color))
-            addFX(dust, to: b)
-            v.runAction(.group([.rotateBy(x: 0, y: 6 * .pi, z: 0, duration: d * 0.9), .moveBy(x: 0, y: 0.6, z: 0, duration: d * 0.9),
-                                .sequence([.wait(duration: d * 0.4), vanish])]), forKey: "battle")
-            playSound(.dissolve)
-        case .crownFall:
-            if let crown = v.childNode(withName: "crown", recursively: true) {
-                let c = crown.clone()
-                c.position = crown.worldPosition
-                let to = SCNVector3(V.x - dir.x * 0.6 + dir.z * 0.3, 0.05, V.z - dir.z * 0.6 - dir.x * 0.3)
-                c.runAction(.group([Effects.arc(from: c.position, to: to, height: 0.4, duration: d * 0.5), .rotateBy(x: 1.4, y: 0, z: 0.6, duration: d * 0.5)]))
-                c.name = "fx:crown"
-                addFX(c, to: b)
-                crown.isHidden = true
-            }
-            v.enumerateHierarchy { n, _ in
-                if n.name == "eye" || n.name == "glow" { n.runAction(.sequence([.fadeOpacity(to: 0.15, duration: d * 0.3), .fadeOpacity(to: 0.7, duration: 0.08), .fadeOpacity(to: 0.05, duration: d * 0.3)])) }
-            }
-            let model = v.childNode(withName: "model", recursively: false) ?? v
-            model.runAction(.sequence([.wait(duration: d * 0.35), .group([.rotateBy(x: 0.35, y: 0, z: 0, duration: d * 0.5),
-                                                                         .moveBy(x: 0, y: -0.12, z: 0, duration: d * 0.5)])]), forKey: "battle")
-            playSound(.powerDown)
-        }
-    }
-
-    /// Kill-moment violence layered on the pair's own defeat: hit flash, screen shake, hydraulic-fluid spray, torn-off
-    /// parts and a scorch mark that stays on the board. Scales with Settings › Carnage (0 = off).
-    private func carnageImpact(_ b: ActiveBattle, at V: SCNVector3, dir: SCNVector3, duration d: Double) {
-        let level = b.carnage
-        guard level > 0, battle === b else { return }
-        let center = SCNVector3(V.x, 0.55, V.z)
-        let max = level == 2
-
-        // Hit flash.
-        let flash = SCNNode()
-        let light = SCNLight(); light.type = .omni; light.color = NSColor(red: 1, green: 0.5, blue: 0.25, alpha: 1)
-        let peak: CGFloat = max ? 7000 : 3500
-        light.intensity = peak
-        flash.light = light
-        flash.position = SCNVector3(V.x, 1.3, V.z)
-        flash.runAction(.customAction(duration: 0.35) { n, t in n.light?.intensity = peak * (1 - t / 0.35) })
-        addFX(flash, to: b)
-
-        // Screen shake: jolt the board and pieces (the camera is mid-move, so it stays put).
-        let amp: CGFloat = max ? 0.11 : 0.06
-        var jolts: [SCNAction] = []
-        for i in 0..<(max ? 9 : 5) {
-            let f = amp * CGFloat(1 - Double(i) / 10)
-            jolts.append(.move(to: SCNVector3(CGFloat.random(in: -f...f), CGFloat.random(in: -f...f) * 0.5, CGFloat.random(in: -f...f)), duration: 0.03))
-        }
-        jolts.append(.move(to: SCNVector3Zero, duration: 0.04))
-        for n in [boardNode, piecesNode, scarsNode] { n.runAction(.sequence(jolts), forKey: "shake") }
-
-        // Hydraulic fluid and oil, sprayed away from the attacker.
-        for (color, count) in [(NSColor(red: 0.55, green: 0.02, blue: 0.04, alpha: 1), max ? 480.0 : 220.0),
-                               (NSColor(red: 0.06, green: 0.04, blue: 0.03, alpha: 1), max ? 260.0 : 110.0)] {
-            let spray = Effects.burst(color: color, count: CGFloat(count), speed: 3.2, size: 0.055, life: 1.1)
-            spray.blendMode = .alpha
-            spray.spreadingAngle = 55
-            spray.emittingDirection = SCNVector3(dir.x, 0.9, dir.z)
-            spray.acceleration = SCNVector3(0, -6, 0)
-            let n = SCNNode(); n.position = center; n.addParticleSystem(spray)
-            addFX(n, to: b)
-        }
-
-        // Torn-off parts: small pieces of the victim's own geometry go flying (not the kneeling Regent).
-        if !b.victimKeeps {
-            var parts: [SCNNode] = []
-            b.victim.enumerateHierarchy { n, stop in
-                guard n.geometry != nil, !(n.name ?? "").hasPrefix("fx") else { return }
-                let (lo, hi) = n.boundingBox
-                if Swift.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) * CGFloat(n.scale.x) < 0.45 { parts.append(n) }
-                if parts.count >= 8 { stop.pointee = true }
-            }
-            let base = atan2(dir.z, dir.x)
-            for (i, p) in parts.prefix(max ? 7 : 3).enumerated() {
-                let c = p.clone()
-                c.removeAllActions()
-                c.transform = p.worldTransform
-                c.name = "fx:part"
-                let ang = base + CGFloat(i - 3) * 0.55
-                let reach = CGFloat.random(in: 0.9...1.9)
-                let to = SCNVector3(V.x + cos(ang) * reach, 0.05, V.z + sin(ang) * reach)
-                c.runAction(.sequence([.group([Effects.arc(from: c.position, to: to, height: CGFloat.random(in: 0.7...1.5), duration: d * 0.7),
-                                               .rotateBy(x: CGFloat.random(in: 4...9), y: 3, z: CGFloat(i), duration: d * 0.7)]),
-                                       .wait(duration: d * 0.4), .fadeOut(duration: d * 0.3)]))
-                addFX(c, to: b)
-            }
-        }
-
-        // Scorch/oil mark that stays for the rest of the game, plus droplets.
-        let stain = SCNMaterial()
-        stain.lightingModel = .blinn
-        stain.diffuse.contents = NSColor(red: 0.16, green: 0.01, blue: 0.02, alpha: 0.82)
-        stain.specular.contents = NSColor(white: 0.6, alpha: 1)   // wet sheen
-        stain.writesToDepthBuffer = false
-        let blots = max ? 6 : 3
-        for i in 0...blots {
-            let r: CGFloat = i == 0 ? CGFloat.random(in: 0.26...0.38) : CGFloat.random(in: 0.04...0.1)
-            let disc = SCNNode(geometry: SCNCylinder(radius: r, height: 0.002))
-            disc.geometry?.materials = [stain]
-            let off: CGFloat = i == 0 ? 0.1 : CGFloat.random(in: 0.3...0.75)
-            let a = atan2(dir.z, dir.x) + (i == 0 ? 0 : CGFloat.random(in: -0.8...0.8))
-            disc.position = SCNVector3(V.x + cos(a) * off, 0.006 + CGFloat(scarsNode.childNodes.count % 8) * 0.0004, V.z + sin(a) * off)
-            disc.scale = SCNVector3(0.05, 1, 0.05)
-            disc.runAction(.sequence([.wait(duration: d * 0.25), .scale(to: 1, duration: d * 0.3)]))
-            scarsNode.addChildNode(disc)
-        }
-        // ponytail: cap at ~150 marks, oldest go first; a full game rarely gets there.
-        while scarsNode.childNodes.count > 150 { scarsNode.childNodes.first?.removeFromParentNode() }
-
-        playSound(.crumble)
-        if max { playSound(.cannon) }
-    }
-
-    private func settle(_ b: ActiveBattle, duration d: Double) {
-        guard battle === b else { return }
-        let a = b.attacker
-        let move = SCNAction.move(to: b.target, duration: d * 0.6)
-        move.timingMode = .easeInEaseOut
-        let flourish: SCNAction
-        let model = a.childNode(withName: "model", recursively: false) ?? a
-        switch b.plan.flourish {
-        case .spin: flourish = .run { _ in model.runAction(.rotateBy(x: 0, y: 2 * .pi, z: 0, duration: d * 0.4)) }
-        case .hop: flourish = .sequence([.moveBy(x: 0, y: 0.25, z: 0, duration: d * 0.2), .moveBy(x: 0, y: -0.25, z: 0, duration: d * 0.2)])
-        case .salute: flourish = .run { _ in model.runAction(.sequence([.rotateBy(x: 0.3, y: 0, z: 0, duration: d * 0.2), .rotateBy(x: -0.3, y: 0, z: 0, duration: d * 0.2)])) }
-        case .glowPulse: flourish = .run { _ in model.runAction(.sequence([.scale(to: 1.15, duration: d * 0.2), .scale(to: 1, duration: d * 0.2)])) }
-        case .orbitLap: flourish = .run { _ in model.runAction(.rotateBy(x: 0, y: -2 * .pi, z: 0, duration: d * 0.4)) }
-        case .stomp: flourish = .run { _ in model.runAction(.sequence([.scale(to: 0.88, duration: d * 0.1), .scale(to: 1, duration: d * 0.1),
-                                                                       .scale(to: 0.88, duration: d * 0.1), .scale(to: 1, duration: d * 0.1)])) }
-        }
-        a.runAction(.sequence([move, flourish, .rotateTo(x: 0, y: b.attackerYaw, z: 0, duration: 0.01)]), forKey: "battle")
-        playSound(b.plan.victim == .king ? .victory : .select)
+        stage.run(plan, attacker: .init(node: attacker, kind: plan.attacker, palette: .of(attackerSide), yaw: Self.baseYaw(attackerSide)),
+                  victim: .init(node: victim, kind: plan.victim, palette: .of(attackerSide.opposite), yaw: Self.baseYaw(attackerSide.opposite)),
+                  victimAt: Self.point(to), fate: victimKeeps ? .kneels : .destroyed, returnHome: returnHome, prefs: prefs, completion: completion)
     }
 
     /// Skips the running battle: final state immediately, completion called once.
-    func skipBattle() {
-        guard battle != nil else { return }
-        endBattle()
-    }
-
-    private func endBattle() {
-        guard let b = battle else { return }
-        battle = nil
-        for n in [boardNode, piecesNode, scarsNode] { n.removeAction(forKey: "shake"); n.position = SCNVector3Zero }
-        b.driver.removeAllActions()
-        b.driver.removeFromParentNode()
-        for n in b.fx { n.removeAllActions(); n.removeFromParentNode() }
-        for n in [b.attacker, b.victim] {
-            for key in ["battle", "battle-turn"] { n.removeAction(forKey: key) }
-            n.enumerateChildNodes { c, _ in c.removeAction(forKey: "battle") }
-        }
-        if let m = b.attacker.childNode(withName: "model", recursively: false) {
-            m.removeAllActions(); m.scale = SCNVector3(1, 1, 1); m.eulerAngles = SCNVector3Zero; m.position = SCNVector3Zero
-            PieceFactory.addIdle(b.plan.attacker, m)
-        }
-        b.attacker.childNode(withName: "sats", recursively: true)?.opacity = 1
-        b.attacker.position = b.target
-        b.attacker.eulerAngles = SCNVector3(0, b.attackerYaw, 0)
-        b.attacker.opacity = 1
-        if b.victimKeeps {
-            b.victim.removeAllActions()
-            b.victim.scale = SCNVector3(1, 1, 1)
-            b.victim.opacity = 1
-            b.victim.isHidden = false
-            b.victim.position = SCNVector3(b.victim.position.x, 0, b.victim.position.z)
-            if let model = b.victim.childNode(withName: "model", recursively: false) {
-                model.removeAllActions()
-                model.eulerAngles = SCNVector3(0.35, 0, 0)
-                model.position = SCNVector3(0, -0.12, 0)
-            }
-            b.victim.childNode(withName: "crown", recursively: true)?.isHidden = true
-        } else {
-            b.victim.removeAllActions()
-            b.victim.removeFromParentNode()
-        }
-        placeCamera(animated: true, duration: 0.45)
-        let c = b.completion
-        b.completion = nil
-        c?()
-    }
+    func skipBattle() { stage.skip() }
 }
