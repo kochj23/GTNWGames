@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 (2026-12-01)
+
+- **Fix:** a SceneKit particle crash in the board and card games (seen in Hearts). Removing a piece or card that still had live effects raced the renderer; removals now stop the effects and detach under the render lock.
+
 ## 2.0.0 (2026-11-30) — GTNW Games
 
 - **Renamed to GTNW Games.** The app opens on a WOPR terminal instead of chess: an original homage intro video (logon, greetings, the game list), then typed commands (`LIST GAMES`, `PLAY <game>`, `HELP GAMES`, `JOSHUA`), arrow-key selection and teletype sound. The film's unknown games are listed as COMING SOON. `TIC TAC TOE 0` plays the zero-player ending. GLOBAL THERMONUCLEAR WAR opens GTNW.
