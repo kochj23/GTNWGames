@@ -84,7 +84,16 @@ final class AutoPlayer {
     }
 }
 
+/// Entry point. Flag values like `--board-game checkers` are not files: unless AppKit is told so before it starts,
+/// it sends an open-documents event for "checkers" instead of a plain launch and SwiftUI presents no window at all.
 @main
+enum Main {
+    static func main() {
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
+        GTNWChessApp.main()
+    }
+}
+
 struct GTNWChessApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var controller: GameController
@@ -103,9 +112,6 @@ struct GTNWChessApp: App {
 
     init() {
         CLI.runIfRequested()
-        // Every launch picks its own window (the WOPR terminal, or the one a flag names). AppKit restoring stale
-        // state from a killed run left the app with no window at all, so restoration is off.
-        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         Prefs.register()
         let c = GameController()
         _controller = StateObject(wrappedValue: c)

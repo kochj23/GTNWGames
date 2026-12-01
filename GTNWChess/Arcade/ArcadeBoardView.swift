@@ -95,7 +95,7 @@ struct ArcadeBoardView: NSViewRepresentable {
             cam.fieldOfView = 40
             cam.wantsHDR = true
             cam.bloomIntensity = 1.4
-            cam.bloomThreshold = 0.55
+            cam.bloomThreshold = 0.9
             cam.bloomBlurRadius = 10
             cam.zFar = 200
             cameraNode.camera = cam
@@ -132,7 +132,7 @@ struct ArcadeBoardView: NSViewRepresentable {
             view = v
             let q = RenderQuality.current
             q.configure(v)
-            if let cam = cameraNode.camera { q.configure(cam, arcade: true); cam.bloomIntensity = 1.4; cam.bloomThreshold = 0.55; cam.bloomBlurRadius = 10 }
+            if let cam = cameraNode.camera { q.configure(cam, arcade: true); cam.bloomIntensity = 1.4; cam.bloomThreshold = 0.9; cam.bloomBlurRadius = 10 }
             if let key = scene.rootNode.childNode(withName: "key", recursively: false)?.light { q.configure(shadow: key) }
             stage.quality = q
             post = q.postProcess ? PostFX(scanlines: true) : nil

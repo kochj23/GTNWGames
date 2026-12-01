@@ -88,11 +88,10 @@ enum CardArt {
         let b = SCNBox(width: size.width, height: 0.012, length: size.height, chamferRadius: 0.004)
         let edge = PieceFactory.material(NSColor(white: 0.92, alpha: 1), metal: 0, rough: 0.6)
         let top = SCNMaterial()
-        top.lightingModel = .physicallyBased
+        // Unlit: the face prints at exactly 0.85 brightness, under the 0.9 bloom threshold, so ranks stay legible.
+        top.lightingModel = .constant
         top.diffuse.contents = image(card == "??" ? "??" : card)
-        top.roughness.contents = 0.45
-        top.diffuse.intensity = 0.7   // white faces stay under the bloom threshold
-        top.metalness.contents = 0
+        top.diffuse.intensity = 0.85
         let bottom = SCNMaterial()
         bottom.lightingModel = .physicallyBased
         bottom.diffuse.contents = image("??")
