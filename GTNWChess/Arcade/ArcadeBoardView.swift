@@ -173,7 +173,7 @@ struct ArcadeBoardView: NSViewRepresentable {
                 cardMode = !snap.cards.isEmpty || !ArcadeSnapshot.of(controller.kind.make(players: g.playerCount, seed: g.seed), viewer: nil).cards.isEmpty
                 abort()
                 clearPieces()
-                scarsNode.childNodes.forEach { $0.removeFromParentNode() }
+                scarsNode.childNodes.forEach { $0.retire() }
                 buildBoard(g, cardMode: cardMode)
                 shown = nil; shownHistory = nil
             }
@@ -184,7 +184,7 @@ struct ArcadeBoardView: NSViewRepresentable {
                 let prev = shownHistory ?? []
                 let isNext = shownHistory != nil && g.history.count == prev.count + 1 && Array(g.history.prefix(prev.count)) == prev
                 if running { abort() }
-                if g.history.isEmpty { scarsNode.childNodes.forEach { $0.removeFromParentNode() } }
+                if g.history.isEmpty { scarsNode.childNodes.forEach { $0.retire() } }
                 shownHistory = g.history
                 if isNext, controller.animating, let before = shown {
                     animate(from: before, to: snap, game: g)
@@ -248,8 +248,8 @@ struct ArcadeBoardView: NSViewRepresentable {
         // MARK: - Board
 
         func buildBoard(_ g: AnyBoardGame, cardMode: Bool) {
-            boardNode.childNodes.forEach { $0.removeFromParentNode() }
-            seatRobots.values.forEach { $0.removeFromParentNode() }
+            boardNode.childNodes.forEach { $0.retire() }
+            seatRobots.values.forEach { $0.retire() }
             seatRobots = [:]
             let pts = g.layout.cells.map { g.point($0) }
             let minX = pts.map(\.x).min()!, maxX = pts.map(\.x).max()!, minY = pts.map(\.y).min()!, maxY = pts.map(\.y).max()!
@@ -439,14 +439,14 @@ struct ArcadeBoardView: NSViewRepresentable {
         // MARK: - Pieces (instant)
 
         func clearPieces() {
-            for n in units.values { n.removeFromParentNode() }
+            for n in units.values { n.retire() }
             units = [:]; unitSig = [:]
-            for n in fires.values { n.removeFromParentNode() }
+            for n in fires.values { n.retire() }
             fires = [:]
-            for n in cardNodes.values { n.removeFromParentNode() }
+            for n in cardNodes.values { n.retire() }
             cardNodes = [:]; cardSig = [:]
-            staticNode.childNodes.forEach { $0.removeFromParentNode() }
-            fxNode.childNodes.forEach { $0.removeFromParentNode() }
+            staticNode.childNodes.forEach { $0.retire() }
+            fxNode.childNodes.forEach { $0.retire() }
         }
 
         /// Squads (backgammon stacks) line up toward the board's middle; everything else is one robot.
@@ -491,7 +491,7 @@ struct ArcadeBoardView: NSViewRepresentable {
 
         /// Makes the table match `snap` immediately, reusing robots that didn't change (keeps their idle phase).
         func show(_ snap: ArcadeSnapshot, _ g: AnyBoardGame) {
-            fxNode.childNodes.forEach { $0.removeAllActions(); $0.removeFromParentNode() }
+            fxNode.childNodes.forEach { $0.removeAllActions(); $0.retire() }
             for (c, v) in robotsEnabled ? snap.pieces : [:] {
                 let s = Self.sig(v)
                 if let n = units[c], unitSig[c] == s, n.parent != nil {
@@ -508,19 +508,19 @@ struct ArcadeBoardView: NSViewRepresentable {
                     }
                     continue
                 }
-                units[c]?.removeFromParentNode()
+                units[c]?.retire()
                 let n = makeUnit(c, v)
                 pieceNode.addChildNode(n)
                 units[c] = n
                 unitSig[c] = s
             }
             for c in Array(units.keys) where snap.pieces[c] == nil || !robotsEnabled {
-                units[c]?.removeFromParentNode()
+                units[c]?.retire()
                 units[c] = nil; unitSig[c] = nil
             }
             // Orphans (from an aborted animation).
             let live = Set(units.values.map { ObjectIdentifier($0) })
-            for n in pieceNode.childNodes where !live.contains(ObjectIdentifier(n)) { n.removeFromParentNode() }
+            for n in pieceNode.childNodes where !live.contains(ObjectIdentifier(n)) { n.retire() }
             buildStatic(g, snap)
             showCards(snap)
             shown = snap
@@ -528,7 +528,7 @@ struct ArcadeBoardView: NSViewRepresentable {
 
         /// Dots & Boxes bars/boxes, Mancala seeds, markers (Battleship pegs and burning hulls).
         func buildStatic(_ g: AnyBoardGame, _ snap: ArcadeSnapshot) {
-            staticNode.childNodes.forEach { $0.removeFromParentNode() }
+            staticNode.childNodes.forEach { $0.retire() }
             let viewer = controller.viewer
             var burning = Set<Cell>()
             for c in g.layout.cells {
@@ -578,7 +578,7 @@ struct ArcadeBoardView: NSViewRepresentable {
                 fireNode.addChildNode(f)
                 fires[c] = f
             }
-            for (c, n) in fires where !burning.contains(c) { n.removeFromParentNode(); fires[c] = nil }
+            for (c, n) in fires where !burning.contains(c) { n.retire(); fires[c] = nil }
         }
 
         func pearl(_ c: Cell, _ k: Int) -> SCNNode {
@@ -626,7 +626,7 @@ struct ArcadeBoardView: NSViewRepresentable {
         }
 
         func buildMarks() {
-            markNode.childNodes.forEach { $0.removeFromParentNode() }
+            markNode.childNodes.forEach { $0.retire() }
             guard !running else { return }
             if let m = controller.lastMove, let a = m.path.first, let b = m.path.last {
                 for c in Set([a, b]) { ring(c, ArcadeTheme.lastMove, r: 0.47, lift: 0.03) }

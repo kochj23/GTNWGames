@@ -58,7 +58,7 @@ extension ArcadeBoardView.Coordinator {
         animGen += 1
         running = true
         updateRendering()
-        markNode.childNodes.forEach { $0.removeFromParentNode() }
+        markNode.childNodes.forEach { $0.retire() }
         if cardMode {
             let cp = ArcadeCardPlan.make(before: before, after: after, mover: before.current)
             animateCards(cp, after: after, speed: prefs.speed) { [weak self] in self?.finish() }
@@ -75,7 +75,7 @@ extension ArcadeBoardView.Coordinator {
     func finish() {
         animGen += 1
         running = false
-        transientCards.forEach { $0.removeFromParentNode() }
+        transientCards.forEach { $0.retire() }
         transientCards = []
         let g = controller.game
         show(ArcadeSnapshot.of(g, viewer: controller.viewer), g)
@@ -90,7 +90,7 @@ extension ArcadeBoardView.Coordinator {
         animGen += 1
         stage.skip()
         running = false
-        transientCards.forEach { $0.removeFromParentNode() }
+        transientCards.forEach { $0.retire() }
         transientCards = []
         updateRendering()
     }
@@ -275,7 +275,7 @@ extension ArcadeBoardView.Coordinator {
         r.position = SCNVector3(unit.position.x + off.x, unit.position.y, unit.position.z + off.z)
         r.eulerAngles.y = restYaw(owner: v.owner, at: r.position)
         pieceNode.addChildNode(r)
-        unit.removeFromParentNode()
+        unit.retire()
         units[c] = nil; unitSig[c] = nil
         if let rest = after.pieces[c] {
             let n = makeUnit(c, rest)
@@ -314,14 +314,14 @@ extension ArcadeBoardView.Coordinator {
     /// Arrived: face the rest direction, adopt the cell, and crown a promoted robot (checkers king).
     func settle(_ t: SCNNode, at c: Cell, before v: ArcadeCellView, after: ArcadeSnapshot, next: @escaping () -> Void) {
         let k = speedK
-        guard let nv = after.pieces[c] else { t.removeFromParentNode(); next(); return }
+        guard let nv = after.pieces[c] else { t.retire(); next(); return }
         t.runAction(.rotateTo(x: 0, y: restYaw(owner: nv.owner, at: t.position), z: 0, duration: 0.12 * k, usesShortestUnitArc: true))
         if nv.rank != v.rank {
             // Promotion: a flash and the new robot.
             burst(at: t.position, color: ArcadeTheme.selection, count: 220)
             SoundPlayer.shared.play(.orbital)
-            t.removeFromParentNode()
-            units[c]?.removeFromParentNode()
+            t.retire()
+            units[c]?.retire()
             let n = makeUnit(c, nv)
             n.scale = SCNVector3(0.01, 0.01, 0.01)
             n.runAction(.scale(to: squadScale(nv), duration: 0.3 * k))
@@ -346,7 +346,7 @@ extension ArcadeBoardView.Coordinator {
         n.position = SCNVector3(p.x, p.y + 2.2, p.z)
         n.opacity = 0
         pieceNode.addChildNode(n)
-        units[c]?.removeFromParentNode()
+        units[c]?.retire()
         units[c] = n; unitSig[c] = Self.sig(v)
         let col = SCNNode(geometry: SCNCylinder(radius: 0.32 * robotScale + 0.05, height: 2.4))
         col.geometry?.materials = [Effects.glowMaterial(ArcadeTheme.seatColor(v.owner).withAlphaComponent(0.35))]
@@ -369,7 +369,7 @@ extension ArcadeBoardView.Coordinator {
         let n = makeUnit(c, v)
         n.position = SCNVector3(top.x, top.y + 1.4, top.z - 1.1)
         pieceNode.addChildNode(n)
-        units[c]?.removeFromParentNode()
+        units[c]?.retire()
         units[c] = n; unitSig[c] = Self.sig(v)
         let enter = SCNAction.move(to: top, duration: 0.18 * k)
         let fall = SCNAction.move(to: p, duration: (0.12 + 0.06 * Double(c.row)) * k)
@@ -385,7 +385,7 @@ extension ArcadeBoardView.Coordinator {
     /// A Reversi robot rises from the wreck of the one it beat, in its new colours.
     func spawnConvert(_ c: Cell, owner: Int, rank: Int, after: ArcadeSnapshot, k: Double, next: @escaping () -> Void) {
         let v = after.pieces[c] ?? ArcadeCellView(owner: owner, rank: rank, stack: 1, king: false)
-        units[c]?.removeFromParentNode()
+        units[c]?.retire()
         let n = makeUnit(c, v)
         n.scale = SCNVector3(0.01, 0.01, 0.01)
         pieceNode.addChildNode(n)
@@ -449,7 +449,7 @@ extension ArcadeBoardView.Coordinator {
 
     /// Mancala: the pit empties and its seeds hop one by one into the following pits.
     func sow(from: Cell, slots: [Cell], capture: Bool, k: Double, next: @escaping () -> Void) {
-        for n in staticNode.childNodes where n.name == "cell:\(from.col),\(from.row)" && n.geometry is SCNSphere { n.removeFromParentNode() }
+        for n in staticNode.childNodes where n.name == "cell:\(from.col),\(from.row)" && n.geometry is SCNSphere { n.retire() }
         let src = pos(from, lift: 0.06)
         for (i, c) in slots.enumerated() {
             later(Double(i) * 0.11 * k) { [weak self] in

@@ -285,3 +285,14 @@ enum PieceFactory {
 extension SCNNode {
     func rotatedX(_ a: CGFloat) -> SCNNode { eulerAngles.x = a; return self }
 }
+
+extension SCNNode {
+    /// Remove from the scene without racing the render thread. Pulling a node that still has live particles
+    /// off the main thread lets SceneKit's particle manager free it mid-frame (CFRetain crash in
+    /// SCNNodeRemoveDeadParticleInstance), so stop its emitters and detach under the render lock.
+    func retire() {
+        SCNTransaction.lock(); defer { SCNTransaction.unlock() }
+        enumerateHierarchy { n, _ in n.removeAllParticleSystems() }
+        removeFromParentNode()
+    }
+}

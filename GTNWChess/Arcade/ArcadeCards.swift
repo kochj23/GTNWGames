@@ -159,7 +159,7 @@ extension ArcadeBoardView.Coordinator {
                 n.removeAllActions(); n.position = cardPos(c); n.eulerAngles = SCNVector3Zero; n.opacity = 1
                 continue
             }
-            cardNodes[c]?.removeFromParentNode()
+            cardNodes[c]?.retire()
             let n = CardArt.node(face)
             n.position = cardPos(c)
             cardNode.addChildNode(n)
@@ -167,7 +167,7 @@ extension ArcadeBoardView.Coordinator {
             cardSig[c] = face
         }
         for c in Array(cardNodes.keys) where snap.cards[c] == nil {
-            cardNodes[c]?.removeFromParentNode(); cardNodes[c] = nil; cardSig[c] = nil
+            cardNodes[c]?.retire(); cardNodes[c] = nil; cardSig[c] = nil
         }
         // Chips, markers and labels are redrawn each state (cheap).
         for (c, count) in snap.chips {
