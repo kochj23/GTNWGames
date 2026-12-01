@@ -78,7 +78,7 @@ enum LANError: Error, Equatable, LocalizedError {
         case .badCode: return "Pairing code must be 6 digits"
         case .closed: return "Connection closed"
         case .timeout: return "Connection timed out"
-        case .protocolMismatch: return "The other Mac runs an incompatible GTNW Chess"
+        case .protocolMismatch: return "The other Mac runs an incompatible GTNW Games"
         case .rejected(let r): return "Rejected: \(r)"
         }
     }

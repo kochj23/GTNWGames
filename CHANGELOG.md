@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0 (2026-11-30) — GTNW Games
+
+- **Renamed to GTNW Games.** The app opens on a WOPR terminal instead of chess: an original homage intro video (logon, greetings, the game list), then typed commands (`LIST GAMES`, `PLAY <game>`, `HELP GAMES`, `JOSHUA`), arrow-key selection and teletype sound. The film's unknown games are listed as COMING SOON. `TIC TAC TOE 0` plays the zero-player ending. GLOBAL THERMONUCLEAR WAR opens GTNW.
+- **Six more games (19 in all):** Tic-Tac-Toe, Black Jack, Poker (Texas Hold'em, 2–6), Hearts, Gin Rummy, Bridge. All are playable headless with `--wopr`, so Nova plays them over Slack and Signal too.
+- **Robots and battles for every board game:** one battle stage shared with chess. Robots by rank, slides, hops, drops and beam-ins, Reversi flips, Mancala sowing, Battleship shells and burning hulls, 3D cards dealt from a deck.
+- **More gore:** seven new kill styles (torn apart, head roll, oil geyser, burning wreck, meltdown, shrapnel storm, short circuit) and six new attacks (saw charge, missile swarm, railgun, flamethrower, harpoon yank, drone swarm) for chess and board games. Carnage 0 stays clean.
+- **Metal:** generated HDR environment lighting, shader-modifier effects (glowing dissolve, energy pulse, hologram highlights, flame wobble, scanlines), a full-screen Metal pass (shockwave, heat shimmer), shared materials, shaders compiled up front, on-demand redraw at the screen's maximum frame rate, and a Quality setting.
+- **Fixes:** launching with a flag value (`--board-game checkers`) no longer leaves the app with no window; card faces stay readable under bloom.
+- Tests: 224 XCTests; the engine harness runs 79,413 checks.
+
 ## 1.4.0 (2026-11-30) — Nine more games, WOPR over Slack, ratings, the GTNW link
 
 - **Nine more board games** in the Board Games window (13 in all):

@@ -236,7 +236,7 @@ struct AcknowledgementsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("GTNW Chess \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))").font(.headline)
+                Text("GTNW Games \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))").font(.headline)
                 Text("An original chess game by Jordan Koch: the Solar and Void robot fleets settle every capture in battle. Inspired by the classic animated-chess games of the late '80s.")
                 Text("Stockfish").font(.headline)
                 Text(Self.stockfishNotice).font(.system(.caption, design: .monospaced)).textSelection(.enabled)

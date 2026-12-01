@@ -1,14 +1,21 @@
-# GTNW Chess
+# GTNW Games
 
-[![Build & Test](https://github.com/kochj23/GTNWChess/actions/workflows/build.yml/badge.svg)](https://github.com/kochj23/GTNWChess/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-1.4.0-blue)
+*Formerly GTNW Chess.*
+
+[![Build & Test](https://github.com/kochj23/GTNWGames/actions/workflows/build.yml/badge.svg)](https://github.com/kochj23/GTNWGames/actions/workflows/build.yml)
+![Version](https://img.shields.io/badge/version-2.0.0-blue)
 ![Platform](https://img.shields.io/badge/macOS-14%2B-lightgrey)
 ![Arch](https://img.shields.io/badge/arch-arm64-lightgrey)
 ![Swift](https://img.shields.io/badge/Swift-5.9%20mode-orange)
 ![AI](https://img.shields.io/badge/AI-NovaAIKit%201.1-purple)
 ![Engine](https://img.shields.io/badge/engine-Stockfish%2019-green)
 
-GTNW Chess is a native macOS chess game with animated battles. Two robot fleets, the gold **Solar** fleet (white) and
+**SHALL WE PLAY A GAME?** GTNW Games opens on a green-screen WOPR terminal. You log on, type `LIST GAMES`, and pick
+one of 19 playable games: chess, checkers, poker, black jack, bridge, hearts, Go, Global Conquest and more. Every game
+is played by robot fleets on a 3D table, and every capture is a battle. The unknown games from the film's list stay
+**COMING SOON**. See [The WOPR terminal](#the-wopr-terminal) and [Board and card games](#board-and-card-games).
+
+The chess game at its heart has animated battles. Two robot fleets, the gold **Solar** fleet (white) and
 the violet **Void** fleet (black), play on a 3D board. Every capture is a short battle with its own choreography for
 that attacker and victim. Nova, the house AI, is your opponent, your coach and the commentator. Stockfish picks every
 move she plays, and the language model only explains and narrates.
@@ -19,7 +26,7 @@ Inspired by the classic animated-chess games of the late '80s.
 
 | | |
 |---|---|
-| Version | **1.1.0** |
+| Version | **2.0.0** |
 | Requires | macOS 14 or later, Apple silicon (arm64) |
 | Built with | Swift (5.9 language mode), SwiftUI, AppKit, SceneKit, AVAudioEngine, Network.framework, CryptoKit, Security; one package: [NovaAIKit](https://github.com/kochj23/NovaAIKit) 1.1.0 |
 | Engine | Stockfish 19 (GPLv3), bundled as a separate executable; see [Licences](#licences) |
@@ -38,9 +45,29 @@ AI versus AI, narrated by Nova (an AI voice). Two local models play each other; 
 
 ## Contents
 
-[Features](#features) · [Screenshots](#screenshots) · [The cast](#the-cast) · [Install](#install) ·
+[The WOPR terminal](#the-wopr-terminal) · [Board and card games](#board-and-card-games) · [Features](#features) · [Screenshots](#screenshots) · [The cast](#the-cast) · [Install](#install) ·
 [Playing](#playing) · [Watch: AI vs AI](#watch-ai-vs-ai) · [LAN play](#lan-play) · [Play history and Nova's reviews](#play-history-and-novas-reviews) ·
 [AI](#ai) · [Architecture](#architecture) · [Build](#build) · [Tests](#tests) · [Licences](#licences)
+
+## The WOPR terminal
+
+![The WOPR terminal](docs/screenshots/wopr-terminal.png)
+
+The app starts with an intro video, an original homage to the film's logon scene (no film footage or audio), then
+drops you at the terminal. Type, or use the arrow keys and Return:
+
+| Command | What it does |
+|---|---|
+| `LIST GAMES` | The film's 15 games in order, then 13 more. Unknown ones are marked COMING SOON |
+| `PLAY <game>` or just the name | Opens it: `CHESS`, `POKER`, `TIC-TAC-TOE`, `GLOBAL THERMONUCLEAR WAR` |
+| `HELP GAMES`, `HELP` | What is on offer |
+| `JOSHUA` / `LOGON` | Replays the intro |
+| `TIC TAC TOE 0` | Zero players. Watch the machine learn something |
+
+`GLOBAL THERMONUCLEAR WAR` asks whether you would prefer a good game of chess first, then opens
+[GTNW](https://github.com/kochj23/GTNW) if it is installed. **Games ▸ WOPR Terminal** (⌘0) brings the terminal back;
+**Games ▸ Chess** (⌥⌘C) and **Games ▸ Board Games…** (⇧⌘B) go straight to a game. Pass `--skip-intro` to start at
+the prompt.
 
 ## Features
 
@@ -110,7 +137,7 @@ A test checks that all 36 are distinct.
 ### Step by step
 
 1. **Download** `GTNWChess-v<version>-build<N>.dmg` from the
-   [latest release](https://github.com/kochj23/GTNWChess/releases/latest).
+   [latest release](https://github.com/kochj23/GTNWGames/releases/latest).
 2. **Open the DMG** and drag **GTNW Chess** onto the **Applications** shortcut next to it. Eject the DMG.
 3. **First launch.** The app is signed ad hoc, not notarized with an Apple Developer ID, so Gatekeeper blocks a
    double-click the first time. Either:
@@ -261,9 +288,15 @@ with no Nova at all. Requests that need Nova then fail with "Nova is turned off"
 it. With AI off altogether, the coach, banter and recaps use the built-in script, and every Watch side plays as Nova's
 engine.
 
-## Board Games (WOPR)
+## Board and card games
 
-**Games ▸ Board Games…** (⇧⌘B) opens a second window, skinned like GTNW's command centre, with 13 more games:
+The board-games window, skinned like GTNW's command centre, holds 18 games besides chess. Every one of them uses the
+same robots, attacks and battles as chess: pieces are robots chosen by rank (a crowned checker is a Regent), moves
+slide, hop, drop or beam in, and every capture is a battle (a full one, or quick strikes when one move takes many).
+Gore runs from clean at Carnage 0 to torn-apart, oil-geysering wrecks that scar the board. Card games are dealt from a
+3D deck onto a felt table with a robot at every seat.
+
+![Poker at the WOPR table](docs/screenshots/poker.png)
 
 | Game | Players | Notes |
 |---|---|---|
@@ -280,6 +313,12 @@ engine.
 | Go 9×9 | 2 | Area scoring, 7.5 komi; PASS is a button |
 | Battleship | 2 | Your fleet on the left, theirs hidden on the right |
 | Global Conquest | 2, 3 or 4 | Reinforce, attack with dice, fortify; hold a whole theatre for bonus armies |
+| Tic-Tac-Toe | 2 | The game the WOPR learned from |
+| Black Jack | 1 vs the house | Hit, stand, double; the dealer robot stands on 17 |
+| Poker | 2–6 | Texas Hold'em, rising blinds; last player with chips wins |
+| Hearts | 4 | Pass three, avoid hearts and the Q♠, or shoot the moon |
+| Gin Rummy | 2 | Draw, discard, knock or go gin; first to 100 |
+| Bridge | 4 | Contract bridge, you and North against East and West; Nova bids and plays the other three |
 
 To play:
 - **Seats:** set each force's commander to Human, or AI at Easy / Medium / Hard / Nova.
@@ -288,11 +327,12 @@ To play:
 - **DEFCON chip:** tracks how your side is doing.
 - **LAN:** two-player games can be played Mac to Mac with **Host** / **Join** and the 6-digit pairing code, over the same encrypted link chess uses.
 - **Recording:** games are saved to play history like chess games, with the seed and the move list, so every game can be replayed.
-- **Launching into a game:** start with `--board-game go` (add `--players 3` for a multi-player game), then press ⇧⌘B.
+- **Launching into a game:** start with `--board-game go` (add `--players 3` for a multi-player game) and the window opens on it.
+- **Graphics:** Settings › Graphics › Quality (Standard / High / Ultra) sets frame rate, anti-aliasing, ambient occlusion, motion blur, depth of field and the Metal post pass for both windows.
 
 ### Playing Nova from Slack or Signal
 
-`GTNW Chess --wopr` plays one turn headless: JSON on stdin (game, seed, history, level, your move), JSON on stdout (the moves played, the status, the legal moves) plus an optional PNG of the board.
+`GTNW Games --wopr` plays one turn headless: JSON on stdin (game, seed, history, level, your move), JSON on stdout (the moves played, the status, the legal moves) plus an optional PNG of the board.
 
 Nova's gateway answers any message starting with `wopr` through it, with no LLM in between:
 - `wopr play chess hard`

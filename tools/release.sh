@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the GTNW Chess disk image: archive (Release), export, check the bundle, optionally sign with Developer ID and
+# Build the GTNW Games disk image: archive (Release), export, check the bundle, optionally sign with Developer ID and
 # notarize, then copy the DMG to both binaries folders.
 #
 #   tools/release.sh              ad hoc signed DMG (hardened runtime), copied to both binaries folders
@@ -17,7 +17,7 @@
 #   DEVELOPER_ID   the "Developer ID Application: …" identity in your keychain (default: the first one found)
 #   NOTARY_PROFILE a notarytool keychain profile (xcrun notarytool store-credentials <name>); the credentials stay
 #                  in the macOS Keychain
-# Output: <OUT>/<yyyymmdd>-GTNWChess-v<version>/GTNWChess-v<version>-build<N>.dmg for OUT in
+# Output: <OUT>/<yyyymmdd>-GTNWGames-v<version>/GTNWGames-v<version>-build<N>.dmg for OUT in
 #         /Volumes/Data/xcode/binaries and /Volumes/NAS/binaries. Never publishes a GitHub release.
 set -euo pipefail
 
@@ -34,7 +34,7 @@ done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DESTS=(/Volumes/Data/xcode/binaries /Volumes/NAS/binaries)
-APP_NAME="GTNW Chess"
+APP_NAME="GTNW Games"
 # Archive on the internal disk: external volumes ignore ownership and the archive's chown step fails there.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/gtnwchess-release.XXXXXX")"
 log() { echo "[release] $*" >&2; }
@@ -45,8 +45,8 @@ settings="$(xcodebuild -project GTNWChess.xcodeproj -scheme GTNWChess -configura
 VERSION="$(awk -F' = ' '/ MARKETING_VERSION /{print $2; exit}' <<<"$settings")"
 BUILD="$(awk -F' = ' '/ CURRENT_PROJECT_VERSION /{print $2; exit}' <<<"$settings")"
 [[ -n "$VERSION" && -n "$BUILD" ]] || fail "could not read MARKETING_VERSION / CURRENT_PROJECT_VERSION"
-NAME="GTNWChess-v$VERSION-build$BUILD"
-FOLDER="$(date +%Y%m%d)-GTNWChess-v$VERSION"
+NAME="GTNWGames-v$VERSION-build$BUILD"
+FOLDER="$(date +%Y%m%d)-GTNWGames-v$VERSION"
 log "version $VERSION build $BUILD, work dir $WORK$([[ $DRY == 1 ]] && echo ' (dry run)')"
 
 if [[ $DRY == 0 ]]; then
@@ -124,15 +124,15 @@ else
    (the app is ad hoc signed, not notarized)."
 fi
 cat > "$WORK/dmg/Read Me.txt" <<EOF
-GTNW Chess $VERSION (build $BUILD)
+GTNW Games $VERSION (build $BUILD)
 
-1. Drag "GTNW Chess" onto Applications.
+1. Drag "GTNW Games" onto Applications.
 $first
 
 Source and docs: https://github.com/kochj23/GTNWChess
 Bundles Stockfish 19 (GPLv3); its licence and source offer are in Settings > About.
 EOF
-hdiutil create -volname "GTNW Chess $VERSION" -srcfolder "$WORK/dmg" -format UDZO -ov "$WORK/$NAME.dmg" >/dev/null
+hdiutil create -volname "GTNW Games $VERSION" -srcfolder "$WORK/dmg" -format UDZO -ov "$WORK/$NAME.dmg" >/dev/null
 
 if [[ $NOTARIZE == 1 ]]; then
   codesign --force --timestamp -s "$ID" "$WORK/$NAME.dmg"

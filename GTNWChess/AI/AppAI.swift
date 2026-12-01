@@ -21,7 +21,7 @@ import NovaAIKit
 @MainActor
 enum AppAI {
     nonisolated static let appID = "gtnwchess"
-    nonisolated static let appName = "GTNW Chess"
+    nonisolated static let appName = "GTNW Games"
     /// LAN fleet Ollama (bound beyond loopback; checked from office-2 on 2026-11-11).
     nonisolated static let fleetOllama = "http://nova-core8.digitalnoise.net:11434"
     nonisolated static let fleetOllamaBackup = "http://nova-core3.digitalnoise.net:11434"
@@ -34,7 +34,7 @@ enum AppAI {
         d.setModel(fleetModel, for: .ollama)
         d.extraOllamaEndpoints = [NovaAIEndpoint(url: fleetOllamaBackup, model: fleetModel)]
         d.setModel("chat", for: .novaGateway)
-        return NovaAIConfiguration(appID: appID, appName: appName, appURL: "https://github.com/kochj23/GTNWChess",
+        return NovaAIConfiguration(appID: appID, appName: appName, appURL: "https://github.com/kochj23/GTNWGames",
                                    defaultSettings: d, retry: NovaAIRetryPolicy(maxAttempts: 2))
     }
 

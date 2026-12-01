@@ -13,8 +13,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.4.0"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "7"
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: NO
     MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -41,12 +41,12 @@ targets:
         script: bash "$SRCROOT/scripts/bundle-stockfish.sh"
         basedOnDependencyAnalysis: false
     settings:
-      PRODUCT_NAME: "GTNW Chess"
+      PRODUCT_NAME: "GTNW Games"
       PRODUCT_MODULE_NAME: GTNWChess
       PRODUCT_BUNDLE_IDENTIFIER: com.jkoch.gtnwchess
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       GENERATE_INFOPLIST_FILE: YES
-      INFOPLIST_KEY_CFBundleDisplayName: "GTNW Chess"
+      INFOPLIST_KEY_CFBundleDisplayName: "GTNW Games"
       INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.board-games
       INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Jordan Koch. Stockfish is GPLv3, see Acknowledgements."
       INFOPLIST_FILE: GTNWChess/Info.plist
@@ -66,7 +66,7 @@ targets:
         product: NovaAIKit
     settings:
       BUNDLE_LOADER: "$(TEST_HOST)"
-      TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GTNW Chess.app/Contents/MacOS/GTNW Chess"
+      TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GTNW Games.app/Contents/MacOS/GTNW Games"
       PRODUCT_BUNDLE_IDENTIFIER: com.jkoch.gtnwchess.tests
       GENERATE_INFOPLIST_FILE: YES
       CODE_SIGN_IDENTITY: "-"

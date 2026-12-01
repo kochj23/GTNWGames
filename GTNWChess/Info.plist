@@ -25,6 +25,6 @@
 		<string>_gtnwchess._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>GTNW Chess finds and connects to another Mac on your network for two-player games.</string>
+	<string>GTNW Games finds and connects to another Mac on your network for two-player games.</string>
 </dict>
 </plist>

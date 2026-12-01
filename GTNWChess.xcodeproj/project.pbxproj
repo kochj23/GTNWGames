@@ -711,7 +711,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GTNWChess/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "GTNW Chess";
+				INFOPLIST_KEY_CFBundleDisplayName = "GTNW Games";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.board-games";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Jordan Koch. Stockfish is GPLv3, see Acknowledgements.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -720,7 +720,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.jkoch.gtnwchess;
 				PRODUCT_MODULE_NAME = GTNWChess;
-				PRODUCT_NAME = "GTNW Chess";
+				PRODUCT_NAME = "GTNW Games";
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -760,7 +760,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -775,7 +775,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = NO;
@@ -797,7 +797,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GTNWChess/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "GTNW Chess";
+				INFOPLIST_KEY_CFBundleDisplayName = "GTNW Games";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.board-games";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Jordan Koch. Stockfish is GPLv3, see Acknowledgements.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -806,7 +806,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.jkoch.gtnwchess;
 				PRODUCT_MODULE_NAME = GTNWChess;
-				PRODUCT_NAME = "GTNW Chess";
+				PRODUCT_NAME = "GTNW Games";
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -846,7 +846,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -867,7 +867,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = NO;
@@ -893,7 +893,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.jkoch.gtnwchess.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GTNW Chess.app/Contents/MacOS/GTNW Chess";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GTNW Games.app/Contents/MacOS/GTNW Games";
 			};
 			name = Release;
 		};
@@ -911,7 +911,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.jkoch.gtnwchess.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GTNW Chess.app/Contents/MacOS/GTNW Chess";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GTNW Games.app/Contents/MacOS/GTNW Games";
 			};
 			name = Debug;
 		};

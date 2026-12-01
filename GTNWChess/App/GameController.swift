@@ -784,7 +784,7 @@ final class GameController: ObservableObject {
         guard LANSecurity.isValidCode(code) else { throw LANError.badCode }
         let hostSide: Side = you == "black" ? .black : .white
         lanInfo = SavedGame.LANInfo(role: "host", gameID: UUID(), code: code, hostSide: hostSide, hostAddress: nil)
-        try lan.host(code: code, serviceName: "\(PlayerInfo.clean(name))'s GTNW Chess",
+        try lan.host(code: code, serviceName: "\(PlayerInfo.clean(name))'s GTNW Games",
                      port: UInt16(RuntimeEnv.argument(after: "--lan-port") ?? "") ?? 0)
         waitingForGuest = true
         say("Hosting a LAN game. Pairing code: \(code)", kind: .system, source: "LAN")
@@ -814,7 +814,7 @@ final class GameController: ObservableObject {
 
     private func resumeLAN(_ info: SavedGame.LANInfo) {
         if info.role == "host" {
-            try? lan.host(code: info.code, serviceName: "\(Prefs.playerDisplayName)'s GTNW Chess",
+            try? lan.host(code: info.code, serviceName: "\(Prefs.playerDisplayName)'s GTNW Games",
                           port: UInt16(RuntimeEnv.argument(after: "--lan-port") ?? "") ?? 0)
             say("Waiting for the other Mac to rejoin (code \(info.code)).", kind: .system, source: "LAN")
         } else if let a = info.hostAddress, let (h, p) = Self.parseAddress(a) {
